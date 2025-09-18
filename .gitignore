@@ -1,0 +1,38 @@
+# Remove db.sqlite3 from git
+db.sqlite3
+
+**/__pycache__/
+
+**/migrations/
+
+.venv/
+
+**/tests/
+
+debug.log
+
+celerybeat-schedule.bak
+
+celerybeat-schedule.dat
+
+celerybeat-schedule.dir
+
+backup.json
+
+backup.sql
+
+**/tests/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# API Data Fetcher
+contributions/data_fetcher.py
+
+# Ignore the management folder in the contributions app
+contributions/management/
+
+**/.vscode/
+**/.idea/

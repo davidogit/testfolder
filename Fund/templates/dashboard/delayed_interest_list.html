@@ -1,0 +1,434 @@
+{% extends 'dashboard/base.html' %}
+
+{% block title %}
+<title>Delayed Interest</title>
+{% endblock %}
+
+{% load number_filter %}
+
+{% block header %}
+<h5 class="fw-bold"><i class="bi bi-piggy-bank me-2"></i>Delayed Interest</h5>
+{% endblock %}
+
+{% block content %}
+<!-- SweetAlert2 and Toastr CSS and JS -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.min.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+
+<div class="main main-app p-3 p-lg-4">
+  <div class="container-fluid">
+    <!-- Delayed Interest Table -->
+    <div class="card shadow-sm border-0">
+      <div class="card-header py-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+          <h5 class="card-title mb-0">
+            <i class="bi bi-list-ul text-primary me-2"></i>Delayed Interest List
+          </h5>
+          
+          <div class="d-flex align-items-center gap-3">
+            <div class="d-flex align-items-center">
+              <span class="badge bg-primary text-dark rounded-pill me-2">{{ delayed_int_count }}</span>
+              <span class="text-muted d-none d-sm-inline">Total</span>
+            </div>
+            <div class="d-flex align-items-center">
+              <span class="badge bg-warning text-dark rounded-pill me-2">{{ not_paid_d_interest }}</span>
+              <span class="text-muted d-none d-sm-inline">Outstanding</span>
+            </div>
+            <div class="d-flex align-items-center">
+              <span class="badge bg-success text-dark rounded-pill me-2">{{ total_paid }}</span>
+              <span class="text-muted d-none d-sm-inline">Paid</span>
+            </div>
+            
+            <div class="d-flex align-items-center">
+              <span class="badge bg-success rounded-pill me-2">{{ total_amount|abbreviate_number }}</span>
+              <span class="text-muted d-none d-sm-inline">Total Amount</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Search Form -->
+        <div class="row g-2 mt-2">
+          <div class="col-md-6">
+            <div class="input-group">
+              <input type="text" id="search-term" class="form-control" placeholder="Search by instrument number or remarks...">
+              <button type="button" id="search-button" class="btn btn-primary">
+                <i class="bi bi-search"></i>
+              </button>
+            </div>
+          </div>
+          
+          <div class="col-md-2">
+            <button id="reset-search" class="btn btn-outline-secondary w-100">
+              <i class="bi bi-x-circle me-1"></i> Reset
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0" id="delayed-interest-table">
+            <thead class="">
+              <tr>
+                <th class="ps-3">#</th>
+                <th>Instrument No.</th>
+                <th>Principal</th>
+                <th>Rate %</th>
+                <th>Status</th>
+                <th>Date Created</th>
+                <th>Remarks</th>
+                {% if 'Treasury Supervisor' in user_groups %}
+                <th class="text-center">Action</th>
+                {% endif %}
+              </tr>
+            </thead>
+            <tbody id="interest-table-body">
+              {% for int in delayed_interest %}
+                <tr>
+                  <td class="ps-3">{{ forloop.counter0|add:start_index|default:forloop.counter }}</td>
+                  <td>
+                    <span class="fw-medium">{{ int.invoice_number }}</span>
+                  </td>
+                  <td>{{ int.principal|floatformat:2 }}</td>
+                  <td>{{ int.interest|floatformat:2 }}%</td>
+                  <td>
+                    <span class="badge {% if int.status == 'Paid' %}bg-success{% else %} bg-warning %} {% endif %} rounded-pill">
+                      {{ int.status }}
+                    </span>
+                  </td>
+                  <td>{{ int.created_date }}</td>
+                  <td>
+                    <span class="text-muted">{{ int.remarks|default:"--" }}</span>
+                  </td>
+                  {% if 'Treasury Supervisor' in user_groups %}
+                  <td class="text-center">
+                    <button 
+                      class="btn btn-sm btn-outline-success approve-button" 
+                      data-int-id="{{ int.id }}" 
+                      data-invoice="{{ int.invoice_number }}"
+                      {% if int.status == 'Paid' %}disabled{% endif %}
+                    >
+                      <i class="bi bi-check-circle me-1"></i> Mark as Paid
+                    </button>
+                  </td>
+                  {% endif %}
+                </tr>
+              {% empty %}
+                <tr id="empty-table-row">
+                  <td colspan="{% if 'Treasury Supervisor' in user_groups %}8{% else %}7{% endif %}" class="text-center py-5">
+                    <div class="d-flex flex-column align-items-center">
+                      <i class="bi bi-check-circle-fill text-success fs-1 mb-3"></i>
+                      <h5 class="mb-1">No Delayed Interests</h5>
+                      <p class="text-muted mb-0">There are no outstanding delayed interests at this time.</p>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        
+        <!-- Pagination -->
+        {% if is_paginated %}
+          <div class="card-footer py-3">
+            <nav aria-label="Page navigation">
+              <ul class="pagination justify-content-center mb-0">
+                {% if page_obj.has_previous %}
+                  <li class="page-item">
+                    <a class="page-link" href="?page=1" aria-label="First">
+                      <span aria-hidden="true">&laquo;&laquo;</span>
+                    </a>
+                  </li>
+                  <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}" aria-label="Previous">
+                      <span aria-hidden="true">&laquo;</span>
+                    </a>
+                  </li>
+                {% else %}
+                  <li class="page-item disabled">
+                    <a class="page-link" href="#" aria-label="First">
+                      <span aria-hidden="true">&laquo;&laquo;</span>
+                    </a>
+                  </li>
+                  <li class="page-item disabled">
+                    <a class="page-link" href="#" aria-label="Previous">
+                      <span aria-hidden="true">&laquo;</span>
+                    </a>
+                  </li>
+                {% endif %}
+                
+                <li class="page-item active">
+                  <span class="page-link">
+                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                  </span>
+                </li>
+                
+                {% if page_obj.has_next %}
+                  <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}" aria-label="Next">
+                      <span aria-hidden="true">&raquo;</span>
+                    </a>
+                  </li>
+                  <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}" aria-label="Last">
+                      <span aria-hidden="true">&raquo;&raquo;</span>
+                    </a>
+                  </li>
+                {% else %}
+                  <li class="page-item disabled">
+                    <a class="page-link" href="#" aria-label="Next">
+                      <span aria-hidden="true">&raquo;</span>
+                    </a>
+                  </li>
+                  <li class="page-item disabled">
+                    <a class="page-link" href="#" aria-label="Last">
+                      <span aria-hidden="true">&raquo;&raquo;</span>
+                    </a>
+                  </li>
+                {% endif %}
+              </ul>
+            </nav>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  $(document).ready(function(){
+    // Configure Toastr
+    toastr.options = {
+      closeButton: true,
+      progressBar: true,
+      positionClass: "toast-bottom-right",
+      timeOut: 3000,
+      extendedTimeOut: 1000,
+      preventDuplicates: true,
+      newestOnTop: true
+    };
+    
+    // Search functionality
+    function performSearch() {
+      const searchTerm = $('#search-term').val().trim();
+      
+      if (searchTerm === '') {
+        // If search term is empty, just reload the page
+        window.location.href = window.location.pathname;
+        return;
+      }
+      
+      // Show loading indicator
+      $('#interest-table-body').html(`
+        <tr>
+          <td colspan="{% if 'Treasury Supervisor' in user_groups %}8{% else %}7{% endif %}" class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2">Searching...</p>
+          </td>
+        </tr>
+      `);
+      const tenant_id = '{{ request.tenant.id }}';
+      const scheme_id = '{{ request.scheme_name }}';
+      // Perform AJAX request
+      $.ajax({
+        url:`/${tenant_id}/fund/delayed-interest/search/${scheme_id}/`,
+        type: 'GET',
+        data: {
+          search_term: searchTerm
+        },
+        success: function(response) {
+          // Clear the table body
+          $('#interest-table-body').empty();
+          
+          if (response.data && response.data.length > 0) {
+            // Populate table with results
+            $.each(response.data, function(index, item) {
+              const statusClass = item.status === 'Paid' ? 'bg-success' : 'bg-warning';
+              const buttonDisabled = item.status === 'Paid' ? 'disabled' : '';
+              
+              const row = `
+                <tr>
+                  <td class="ps-3">${index + 1}</td>
+                  <td>
+                    <span class="fw-medium">${item.invoice_number}</span>
+                  </td>
+                  <td>${parseFloat(item.principal).toFixed(2)}</td>
+                  <td>${parseFloat(item.interest).toFixed(2)}%</td>
+                  <td>
+                    <span class="badge ${statusClass} rounded-pill">
+                      ${item.status}
+                    </span>
+                  </td>
+                  <td>${item.created_date}</td>
+                  <td>
+                    <span class="text-muted">${item.remarks || '--'}</span>
+                  </td>
+                  {% if 'Treasury Supervisor' in user_groups %}
+                  <td class="text-center">
+                    <button 
+                      class="btn btn-sm btn-outline-success approve-button" 
+                      data-int-id="${item.id}" 
+                      data-invoice="${item.invoice_number}"
+                      ${buttonDisabled}
+                    >
+                      <i class="bi bi-check-circle me-1"></i> ${item.status === 'Paid' ? 'Paid' : 'Mark as Paid'}
+                    </button>
+                  </td>
+                  {% endif %}
+                </tr>
+              `;
+              
+              $('#interest-table-body').append(row);
+            });
+            
+            // Reattach event handlers for approve buttons
+            attachApproveButtonHandlers();
+          } else {
+            // No results found
+            $('#interest-table-body').html(`
+              <tr>
+                <td colspan="{% if 'Treasury Supervisor' in user_groups %}8{% else %}7{% endif %}" class="text-center py-5">
+                  <div class="d-flex flex-column align-items-center">
+                    <i class="bi bi-search text-muted fs-1 mb-3"></i>
+                    <h5 class="mb-1">No Matching Results</h5>
+                    <p class="text-muted mb-0">Try adjusting your search criteria.</p>
+                  </div>
+                </td>
+              </tr>
+            `);
+          }
+        },
+        error: function() {
+          // Show error message
+          toastr.error('Failed to perform search. Please try again.');
+          
+          // Display error state
+          $('#interest-table-body').html(`
+            <tr>
+              <td colspan="{% if 'Treasury Supervisor' in user_groups %}8{% else %}7{% endif %}" class="text-center py-5">
+                <div class="d-flex flex-column align-items-center">
+                  <i class="bi bi-exclamation-circle text-danger fs-1 mb-3"></i>
+                  <h5 class="mb-1">Error Loading Data</h5>
+                  <p class="text-muted mb-0">Please try again or contact support.</p>
+                </div>
+              </td>
+            </tr>
+          `);
+        }
+      });
+    }
+    
+    // Attach event handlers for approve buttons
+    function attachApproveButtonHandlers() {
+      $('.approve-button').on('click', function(e) {
+        e.preventDefault();
+        
+        const button = $(this);
+        const intId = button.data('int-id');
+        const invoiceNumber = button.data('invoice');
+        
+        // Show confirmation dialog with SweetAlert
+        Swal.fire({
+          title: 'Confirm Payment',
+          text: `Are you sure you want to mark payment for ${invoiceNumber} as paid?`,
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonColor: '#28a745',
+          cancelButtonColor: '#6c757d',
+          confirmButtonText: 'Yes, confirm payment',
+          cancelButtonText: 'Cancel'
+        }).then((result) => {
+          if (result.isConfirmed) {
+            // Show loading state
+            button.html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>');
+            button.prop('disabled', true);
+            
+            // Send AJAX request
+            $.ajax({
+              type: 'POST',
+              url: '',
+              data: {
+                'd_int_id': intId,
+                'csrfmiddlewaretoken': '{{ csrf_token }}'
+              },
+              success: function(response) {
+                if (response.status === 'success') {
+                  // Show success toast
+                  toastr.success('Payment confirmed successfully');
+                  
+                  // Update UI
+                  const row = button.closest('tr');
+                  row.find('td:nth-child(5) .badge')
+                    .removeClass('bg-warning')
+                    .addClass('bg-success')
+                    .text('Paid');
+                  
+                  // Disable button
+                  button.prop('disabled', true);
+                  button.html('<i class="bi bi-check-circle me-1"></i> Paid');
+                  
+                  // Update outstanding count in header
+                  const countBadge = $('.card-header .badge.bg-warning');
+                  let count = parseInt(countBadge.text());
+                  if (!isNaN(count) && count > 0) {
+                    countBadge.text(count - 1);
+                  }
+                  
+                  // Update paid count in header
+                  const paidBadge = $('.card-header .badge.bg-success').first();
+                  let paidCount = parseInt(paidBadge.text());
+                  if (!isNaN(paidCount)) {
+                    paidBadge.text(paidCount + 1);
+                  }
+                } else {
+                  // Show error toast
+                  toastr.error(response.message || 'Payment confirmation failed');
+                  
+                  // Reset button
+                  button.html('<i class="bi bi-check-circle me-1"></i> Mark as Paid');
+                  button.prop('disabled', false);
+                }
+              },
+              error: function(response) {
+                // Show error toast
+                toastr.error('Payment confirmation failed');
+                
+                // Reset button
+                button.html('<i class="bi bi-check-circle me-1"></i> Mark as Paid');
+                button.prop('disabled', false);
+              }
+            });
+          }
+        });
+      });
+    }
+    
+    // Handle search button click
+    $('#search-button').on('click', function() {
+      performSearch();
+    });
+    
+    // Handle Enter key press in search input
+    $('#search-term').on('keypress', function(e) {
+      if (e.which === 13) { // Enter key
+        e.preventDefault();
+        performSearch();
+      }
+    });
+    
+    // Reset search button
+    $('#reset-search').on('click', function() {
+      $('#search-term').val('');
+      window.location.href = window.location.pathname;
+      toastr.info('Search has been reset');
+    });
+    
+    // Initial setup for approve buttons
+    attachApproveButtonHandlers();
+  });
+</script>
+{% endblock %}

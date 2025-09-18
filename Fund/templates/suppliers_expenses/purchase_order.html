@@ -1,0 +1,961 @@
+{% extends 'dashboard/base.html' %}
+
+{% block title %}
+<title>Purchase Orders</title>
+{% endblock %}
+
+{% block header %}
+<h5 class="fw-bold"><i class="bi bi-cart3 me-2"></i>Purchase Orders</h5>
+{% endblock %}
+
+{% block content %}
+<div class="main main-app p-3 p-lg-4">
+    <div class="container-fluid">
+        <!-- Search and Filter Section -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-6">
+                        <div class="input-group">
+                            <span class="input-group-text border-end-0">
+                                <i class="bi bi-search"></i>
+                            </span>
+                            <input type="text" id="orderSearch" class="form-control border-start-0 ps-0" placeholder="Search by order ID, supplier, or description">
+                            <button class="btn btn-primary" id="searchButton" type="button">
+                                <i class="bi bi-search"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <select id="statusFilter" class="form-select">
+                            <option value="all">All Statuses</option>
+                            <option value="received">Received</option>
+                            <option value="not-received">Not Received</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="d-flex justify-content-md-end">
+                            <span class="badge bg-primary rounded-pill orders-count"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Purchase Orders Table -->
+        <div class="card shadow-sm">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" id="purchaseOrdersTable">
+                        <thead class="">
+                            <tr>
+                                <th class="ps-3">Supplier</th>
+                                <th>Description</th>
+                                <th>Total Amount</th>
+                                <th>Date</th>
+                                <th>Order ID</th>
+                                <th>Status</th>
+                                <th class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for order in purchase_orders %}
+                            <tr class="order-row" data-order-id="{{ order.id }}">
+                                <td class="ps-3">
+                                    <div class="d-flex align-items-center">
+                                        <div class="avatar-circle text-primary me-2">
+                                            {{ order.requisition.supplier.name|slice:":1" }}
+                                        </div>
+                                        <div>{{ order.requisition.supplier.name }}</div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="text-truncate" style="max-width: 200px;" title="{{ order.requisition.description }}">
+                                        {{ order.requisition.description }}
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="fw-medium">{{ order.requisition.total_amount }}</span>
+                                </td>
+                                <td>
+                                    <span class="text-muted">{{ order.date_created|date:"M d, Y" }}</span>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <span class="order-id me-2">{{ order.id }}</span>
+                                        <button class="btn btn-sm btn-icon copy-order-id" data-order-id="{{ order.id }}" title="Copy Order ID">
+                                            <i class="bi bi-clipboard"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if order.received %}
+                                        <span class="badge bg-success-soft text-success">Received</span>
+                                    {% else %}
+                                        <span class="badge bg-warning-soft text-warning">Pending</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <button class="btn btn-sm btn-primary view-items" data-order-id="{{ order.id }}" data-bs-toggle="modal" data-bs-target="#itemModal">
+                                        <i class="bi bi-eye me-1"></i> View
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Empty State -->
+                <div id="emptyState" class="text-center py-5 d-none">
+                    <div class="py-5">
+                        <i class="bi bi-search fs-1 text-muted"></i>
+                        <h5 class="mt-3">No purchase orders found</h5>
+                        <p class="text-muted">Try adjusting your search or filter to find what you're looking for.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Pagination -->
+            <div class="card-footer border-top">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="text-muted small">
+                        Showing <span id="visibleCount">{{ purchase_orders|length }}</span> orders
+                    </div>
+                    
+                    {% if is_paginated %}
+                    <nav aria-label="Page navigation">
+                        <ul class="pagination pagination-sm mb-0">
+                            {% if page_obj.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}" aria-label="Previous">
+                                    <span aria-hidden="true">&laquo;</span>
+                                </a>
+                            </li>
+                            {% endif %}
+                            
+                            <li class="page-item active">
+                                <span class="page-link">{{ page_obj.number }}</span>
+                            </li>
+                            
+                            {% if page_obj.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.next_page_number }}" aria-label="Next">
+                                    <span aria-hidden="true">&raquo;</span>
+                                </a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}" aria-label="Last">
+                                    <span aria-hidden="true">&raquo;&raquo;</span>
+                                </a>
+                            </li>
+                            {% endif %}
+                        </ul>
+                    </nav>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Item Details Modal -->
+<div class="modal fade" id="itemModal" tabindex="-1" aria-labelledby="itemModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content order-items-table">
+            <div class="modal-header">
+                <h5 class="modal-title" id="itemModalLabel">
+                    <i class="bi bi-box me-2"></i>Order Items
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover item-table mb-0">
+                        <thead class="">
+                            <tr>
+                                <th class="ps-3">Item</th>
+                                <th>Quantity</th>
+                                <th>Unit Price</th>
+                                <th>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody class="modal-item-body">
+                            <!-- Items will be added here -->
+                            <tr>
+                                <td colspan="4" class="text-center py-4">
+                                    <div class="spinner-border text-primary" role="status">
+                                        <span class="visually-hidden">Loading...</span>
+                                    </div>
+                                    <p class="mt-2">Loading items...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer p-0 border-0">
+                <div class="container-fluid">
+                    <div class="row">
+                        <!-- Order Summary -->
+                        <div class="col-md-7 p-3">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Subtotal:</span>
+                                <span class="fw-medium total-amount">-</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Tax:</span>
+                                <span class="fw-medium tax-amount">-</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="fw-bold">Balance to Pay:</span>
+                                <span class="fw-bold remaining-balance">-</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Actions -->
+                        <div class="col-md-5 p-3 d-flex flex-column justify-content-between actions">
+                            {% if 'Finance Supervisor' in user_groups %}
+                            <div class="d-flex gap-2">
+                                <button class="match-order-items btn btn-outline-primary flex-grow-1">
+                                    <i class="bi bi-check2-square me-1"></i> Match Items
+                                </button>
+                                <button class="receive-order btn btn-success flex-grow-1" style="display: none;">
+                                    <i class="bi bi-box-arrow-in-down me-1"></i> Receive
+                                </button>
+                            </div>
+                            {% endif %}
+                            <button type="button" class="btn btn-secondary mt-2" data-bs-dismiss="modal">Close</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notification -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080">
+    <div id="notificationToast" class="toast hide" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="toast-header">
+            <i class="bi bi-info-circle me-2"></i>
+            <strong class="me-auto toast-title">Notification</strong>
+            <small class="text-muted toast-time">just now</small>
+            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body">
+            <!-- Toast message will be inserted here -->
+        </div>
+    </div>
+</div>
+
+<style>
+    /* General Styles */
+    body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    }
+    
+    /* Card Styles */
+    .card {
+        border: none;
+        border-radius: 0.75rem;
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        transition: box-shadow 0.2s ease-in-out;
+    }
+    
+    .card:hover {
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+    }
+    
+    /* Table Styles */
+    .table {
+        margin-bottom: 0;
+    }
+    
+    .table th {
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.5px;
+    }
+    
+    .table td {
+        vertical-align: middle;
+        padding: 0.75rem 0.5rem;
+    }
+    
+    .table-hover tbody tr {
+        transition: background-color 0.15s ease-in-out;
+    }
+    
+    .table-hover tbody tr:hover {
+        background-color: rgba(0, 0, 0, 0.02);
+    }
+    
+    /* Badge Styles */
+    .badge {
+        font-weight: 500;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
+    }
+    
+    .bg-success-soft {
+        background-color: rgba(25, 135, 84, 0.15);
+    }
+    
+    .bg-warning-soft {
+        background-color: rgba(255, 193, 7, 0.15);
+    }
+    
+    .bg-primary-soft {
+        background-color: rgba(13, 110, 253, 0.15);
+    }
+    
+    /* Avatar Circle */
+    .avatar-circle {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+    }
+    
+    /* Button Styles */
+    .btn {
+        border-radius: 0.5rem;
+        padding: 0.5rem 1rem;
+        font-weight: 500;
+    }
+    
+    .btn-sm {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.875rem;
+    }
+    
+    .btn-icon {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.375rem;
+    }
+    
+    /* Form Controls */
+    .form-control, .form-select {
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.75rem;
+    }
+    
+    .input-group-text {
+        border-radius: 0.5rem 0 0 0.5rem;
+    }
+    
+    /* Modal Styles */
+    .modal-content {
+        border: none;
+        border-radius: 0.75rem;
+        overflow: hidden;
+    }
+    
+    .modal-header {
+        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        padding: 1rem 1.25rem;
+    }
+    
+    /* Pagination */
+    .pagination {
+        margin-bottom: 0;
+    }
+    
+    .page-link {
+        border-radius: 0.375rem;
+        margin: 0 0.125rem;
+    }
+    
+    /* Highlight search results */
+    .highlight {
+        background-color: rgba(255, 243, 205, 0.5);
+        padding: 0.125rem 0;
+        border-radius: 0.25rem;
+    }
+    
+    /* Orders count badge */
+    .orders-count {
+        font-size: 0.875rem;
+        padding: 0.5rem 0.75rem;
+    }
+    
+    /* Responsive adjustments */
+    @media (max-width: 767.98px) {
+        .table th, .table td {
+            padding: 0.5rem;
+        }
+        
+        .badge {
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem;
+        }
+    }
+</style>
+
+<script>
+    $(document).ready(function(){
+        // Update orders count
+        updateOrdersCount();
+        
+        // Initialize tooltips
+        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[title]'))
+        var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl)
+        });
+        
+        // Server-side search functionality
+        $('#searchButton').on('click', function() {
+            performServerSearch();
+        });
+        
+        // Also trigger search on Enter key
+        $('#orderSearch').on('keypress', function(e) {
+            if(e.which === 13) {
+                performServerSearch();
+                e.preventDefault();
+            }
+        });
+        
+        // Status filter
+        $('#statusFilter').on('change', function() {
+            var statusFilter = $(this).val();
+            filterByStatus(statusFilter);
+        });
+        
+        // Function to perform server-side search
+        function performServerSearch() {
+            var search_term = $('#orderSearch').val().trim();
+            var tenantId = '{{ request.tenant.id }}';
+            
+            if (!search_term) {
+                // If search is empty, reload the page to show all orders
+                location.reload();
+                return;
+            }
+            
+            // Show loading state
+            $('#purchaseOrdersTable tbody').html(`
+                <tr>
+                    <td colspan="7" class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2">Searching for orders...</p>
+                    </td>
+                </tr>
+            `);
+            
+            // Make AJAX request to get the orders
+            $.ajax({
+                url: `/${tenantId}/fund/search-order/`,
+                data: {
+                    'search_term': search_term
+                },
+                type: 'GET',
+                success: function(response) {
+                    if (response.status === 'success' && response.orders && response.orders.length > 0) {
+                        // Clear table body
+                        $('#purchaseOrdersTable tbody').empty();
+                        
+                        // Loop through all orders and create rows
+                        response.orders.forEach(function(order) {
+                            const row = `
+                                <tr class="order-row" data-order-id="${order.id}">
+                                    <td class="ps-3">
+                                        <div class="d-flex align-items-center">
+                                            <div class="avatar-circle text-primary me-2">
+                                                ${order.supplier.charAt(0)}
+                                            </div>
+                                            <div>${order.supplier}</div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="text-truncate" style="max-width: 200px;" title="${order.description}">
+                                            ${order.description}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="fw-medium">${order.total_amount}</span>
+                                    </td>
+                                    <td>
+                                        <span class="text-muted">${formatDate(order.date_created)}</span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <span class="order-id me-2">${order.id}</span>
+                                            <button class="btn btn-sm btn-icon copy-order-id" data-order-id="${order.id}" title="Copy Order ID">
+                                                <i class="bi bi-clipboard"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        ${order.status ? 
+                                            '<span class="badge bg-success-soft text-success">Received</span>' : 
+                                            '<span class="badge bg-warning-soft text-warning">Pending</span>'}
+                                    </td>
+                                    <td class="text-center">
+                                        <button class="btn btn-sm btn-primary view-items" data-order-id="${order.id}" data-bs-toggle="modal" data-bs-target="#itemModal">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                    </td>
+                                </tr>
+                            `;
+                            
+                            // Add row to table
+                            $('#purchaseOrdersTable tbody').append(row);
+                        });
+                        
+                        // Update visible count
+                        const orderCount = response.orders.length;
+                        $('#visibleCount').text(orderCount);
+                        $('.orders-count').text(`${orderCount} ${orderCount === 1 ? 'order' : 'orders'} found`);
+                        
+                        // Hide empty state
+                        $('#emptyState').addClass('d-none');
+                        $('#purchaseOrdersTable').removeClass('d-none');
+                        
+                        // Re-attach event handlers for the new buttons
+                        attachOrderEventHandlers();
+                    } else {
+                        // Show empty state with message
+                        $('#purchaseOrdersTable tbody').empty();
+                        $('#emptyState').removeClass('d-none');
+                        $('#purchaseOrdersTable').addClass('d-none');
+                        showToast('Not Found', 'No orders found matching your search', 'warning');
+                    }
+                },
+                error: function(error) {
+                    // Show error message
+                    $('#purchaseOrdersTable tbody').html(`
+                        <tr>
+                            <td colspan="7" class="text-center py-4">
+                                <i class="bi bi-exclamation-triangle fs-1 text-warning"></i>
+                                <p class="mt-2">Failed to search for orders. Please try again.</p>
+                            </td>
+                        </tr>
+                    `);
+                    showToast('Error', 'Failed to search for orders', 'danger');
+                }
+            });
+        }
+        
+        // Function to attach event handlers to dynamically created elements
+        function attachOrderEventHandlers() {
+            // Copy order ID to clipboard
+            $('.copy-order-id').off('click').on('click', function(e) {
+                e.preventDefault();
+                var orderId = $(this).data('order-id');
+                
+                // Copy to clipboard
+                navigator.clipboard.writeText(orderId)
+                .then(function() {
+                    showToast('Success', 'Order ID copied to clipboard', 'success');
+                })
+                .catch(function(err) {
+                    showToast('Error', 'Failed to copy order ID', 'danger');
+                });
+            });
+            
+            // View order items
+            $('.view-items').off('click').on('click', function() {
+                var orderId = $(this).data('order-id');
+                loadOrderItems(orderId);
+            });
+        }
+        
+        // Function to filter by status only (for when a search result is displayed)
+        function filterByStatus(statusFilter) {
+            var visibleCount = 0;
+            
+            $('#purchaseOrdersTable tbody tr').each(function() {
+                var row = $(this);
+                var status = row.find('td:nth-child(6) .badge').text().toLowerCase();
+                
+                // Check if matches status filter
+                var matchesStatus = statusFilter === 'all' || 
+                                   (statusFilter === 'received' && status.includes('received')) ||
+                                   (statusFilter === 'not-received' && status.includes('pending'));
+                
+                // Show/hide row based on filter
+                if (matchesStatus) {
+                    row.show();
+                    visibleCount++;
+                } else {
+                    row.hide();
+                }
+            });
+            
+            // Update visible count
+            $('#visibleCount').text(visibleCount);
+            
+            // Show/hide empty state
+            if (visibleCount > 0) {
+                $('#emptyState').addClass('d-none');
+                $('#purchaseOrdersTable').removeClass('d-none');
+            } else {
+                $('#emptyState').removeClass('d-none');
+                $('#purchaseOrdersTable').addClass('d-none');
+            }
+            
+            // Update orders count badge
+            $('.orders-count').text(visibleCount + ' orders');
+        }
+        
+        // Helper function to format date
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+        }
+        
+        // Update orders count
+        function updateOrdersCount() {
+            var totalOrders = $('#purchaseOrdersTable tbody tr').length;
+            var visibleOrders = $('#purchaseOrdersTable tbody tr:visible').length;
+            
+            if (visibleOrders < totalOrders) {
+                $('.orders-count').text(visibleOrders + ' of ' + totalOrders + ' orders');
+            } else {
+                $('.orders-count').text(totalOrders + ' orders');
+            }
+        }
+        
+        // Copy order ID
+        $(document).on('click', '.copy-order-id', function(e) {
+            e.preventDefault();
+            var orderId = $(this).data('order-id');
+            
+            // Copy to clipboard
+            navigator.clipboard.writeText(orderId)
+            .then(function() {
+                showToast('Success', 'Order ID copied to clipboard', 'success');
+            })
+            .catch(function(err) {
+                showToast('Error', 'Failed to copy order ID', 'danger');
+            });
+        });
+        
+        // Fetch items for an order
+        $(document).on('click', '.view-items', function(e) {
+            var orderId = $(this).data('order-id');
+            loadOrderItems(orderId);
+        });
+        
+        function loadOrderItems(orderId) {
+            var tableBody = $('.modal-item-body');
+            var tenantId = '{{ request.tenant.id }}';
+            
+            // Reset modal content
+            tableBody.html(`
+                <tr>
+                    <td colspan="4" class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2">Loading items...</p>
+                    </td>
+                </tr>
+            `);
+            
+            // Hide receive button
+            $('.receive-order').hide();
+            
+            // Set order ID in modal title
+            $('#itemModalLabel').html(`<i class="bi bi-box me-2"></i>Order Items <span class="badge text-dark ms-2">#${orderId}</span>`);
+            
+            // Set order ID on buttons
+            $('.match-order-items, .receive-order').data('order-id', orderId);
+            
+            $.ajax({
+                url: `/${tenantId}/fund/get-order-items/${orderId}/`,
+                type: 'GET',
+                success: function(response) {
+                    if (response.status === 'success') {
+                        // Hide match order items button if order has been received
+                        if (response.order_received) {
+                            $('.match-order-items').hide();
+                        } else {
+                            $('.match-order-items').show();
+                        }
+                        
+                        // Clear table body
+                        tableBody.html('');
+                        var items = response.items;
+                        
+                        // Check if there are no items in the order
+                        if (items.length === 0) {
+                            const row = `
+                                <tr>
+                                    <td colspan="4" class="text-center py-4">
+                                        <i class="bi bi-inbox fs-1 text-muted"></i>
+                                        <p class="mt-2">No items added to this order.</p>
+                                    </td>
+                                </tr>
+                            `;
+                            tableBody.append(row);
+                        } else {
+                            // Add items to the table
+                            items.forEach(item => {
+                                const row = `
+                                    <tr data-item-id="${item.id}" data-quantity="${item.quantity}" data-order-id="${item.order_id}">
+                                        <td class="ps-3">
+                                            <div class="fw-medium">${item.item_name}</div>
+                                        </td>
+                                        <td>
+                                            <span class="badge text-dark">${item.quantity}</span>
+                                        </td>
+                                        <td>${item.amount}</td>
+                                        <td class="fw-medium">${item.total_cost}</td>
+                                    </tr>
+                                `;
+                                // Append row to table body
+                                tableBody.append(row);
+                            });
+                        }
+                        
+                        // Update summary amounts
+                        $('.total-amount').text(response.total_amount);
+                        $('.remaining-balance').text(response.balance);
+                        $('.tax-amount').text(response.tax_amount || '0.00');
+                    } else {
+                        showToast('Error', response.message, 'danger');
+                    }
+                },
+                error: function(error) {
+                    tableBody.html(`
+                        <tr>
+                            <td colspan="4" class="text-center py-4">
+                                <i class="bi bi-exclamation-triangle fs-1 text-warning"></i>
+                                <p class="mt-2">Failed to load order items. Please try again.</p>
+                            </td>
+                        </tr>
+                    `);
+                    showToast('Error', 'Failed to load order items', 'danger');
+                }
+            });
+        }
+        
+        // Match order items with received quantity
+        $('.match-order-items').on('click', function(e) {
+            e.preventDefault();
+            var orderId = $(this).data('order-id');
+            
+            // Get all rows in the table
+            var rows = $('.item-table tbody tr');
+            
+            // Check if there are no items in the order
+            if (rows.length === 1 && rows.find('td').length === 1 && rows.find('td').text().includes('No items')) {
+                showToast('Warning', 'Order has no items to match', 'warning');
+                return;
+            }
+            
+            // Display receive button
+            $('.receive-order').show();
+            
+            // Add a new header to the table if it doesn't exist
+            if ($('.item-table thead tr th').length === 4) {
+                $('.item-table thead tr').append(`
+                    <th>Received Qty</th>
+                `);
+            }
+            
+            // Add quantity input field to each row
+            rows.each(function() {
+                // Check if the row has an input field
+                if ($(this).find('.received-quantity').length > 0) {
+                    return;
+                }
+                
+                // Get the original quantity
+                var originalQty = $(this).data('quantity');
+                
+                $(this).append(`
+                    <td>
+                        <div class="input-group input-group-sm">
+                            <input type="number" class="form-control received-quantity" min="0" max="${originalQty}" value="${originalQty}">
+                            <span class="input-group-text">of ${originalQty}</span>
+                        </div>
+                    </td>
+                `);
+            });
+            
+            // Animate to highlight the new fields
+            $('.received-quantity').closest('td').addClass('highlight');
+            setTimeout(function() {
+                $('.received-quantity').closest('td').removeClass('highlight');
+            }, 1500);
+        });
+        
+        // Receive order approval
+        $('.receive-order').on('click', function(e) {
+            e.preventDefault();
+            var orderId = $(this).data('order-id');
+            var tenantId = '{{ request.tenant.id }}';
+            
+            // Confirmation dialog
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    title: 'Confirm Receipt',
+                    text: 'Are you sure this order has been received?',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#198754',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, confirm receipt'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        promptForTax(orderId, tenantId);
+                    }
+                });
+            } else {
+                if (confirm('Are you sure this order has been received?')) {
+                    promptForTax(orderId, tenantId);
+                }
+            }
+        });
+        
+        function promptForTax(orderId, tenantId) {
+            // Prompt for tax amount
+            
+            var tax = prompt('Enter tax amount on received items', '0.00');
+            tax = parseFloat(tax);
+            if (!isNaN(tax) && tax >= 0) {
+                processOrderReceipt(orderId, tenantId, tax);
+            } else {
+                alert('Please enter a valid tax amount');
+            }
+            
+        }
+        
+        function processOrderReceipt(orderId, tenantId, tax) {
+            const itemId = [];
+            const quantity = [];
+            const receivedQuantity = [];
+            
+            // Get all rows in the table
+            var rows = $('.item-table tbody tr');
+            
+            // Loop all rows in the table and append data to arrays
+            rows.each(function() {
+                if ($(this).data('item-id')) {
+                    itemId.push($(this).data('item-id'));
+                    quantity.push($(this).data('quantity'));
+                    receivedQuantity.push($(this).find('.received-quantity').val());
+                }
+            });
+            
+            // Validate received quantities
+            var isValid = true;
+            rows.each(function() {
+                if ($(this).find('.received-quantity').length > 0) {
+                    var input = $(this).find('.received-quantity');
+                    var val = parseInt(input.val());
+                    var max = parseInt(input.attr('max'));
+                    
+                    if (isNaN(val) || val < 0 || val > max) {
+                        input.addClass('is-invalid');
+                        isValid = false;
+                    } else {
+                        input.removeClass('is-invalid');
+                    }
+                }
+            });
+            
+            if (!isValid) {
+                showToast('Error', 'Please enter valid received quantities', 'danger');
+                return;
+            }
+            
+            // Show loading state
+            var receiveBtn = $('.receive-order');
+            var originalText = receiveBtn.html();
+            receiveBtn.html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Processing...');
+            receiveBtn.prop('disabled', true);
+            
+            $.ajax({
+                url: `/${tenantId}/fund/received-order/${orderId}/`,
+                type: 'POST',
+                data: {
+                    'item_id': itemId,
+                    'quantity': quantity,
+                    'received_quantity': receivedQuantity,
+                    'tax': tax
+                },
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                success: function(response) {
+                    if (response.status === 'success') {
+                        showToast('Success', response.message, 'success');
+                        
+                        // Update the order status in the table
+                        $(`tr.order-row[data-order-id="${orderId}"] td:nth-child(6)`).html(
+                            '<span class="badge bg-success-soft text-success">Received</span>'
+                        );
+                        
+                        // Close modal after delay
+                        setTimeout(function() {
+                            $('#itemModal').modal('hide');
+                            
+                            // Reload page after modal is hidden
+                            $('#itemModal').on('hidden.bs.modal', function() {
+                                location.reload();
+                            });
+                        }, 1500);
+                    } else {
+                        showToast('Error', response.message, 'danger');
+                        receiveBtn.html(originalText);
+                        receiveBtn.prop('disabled', false);
+                    }
+                },
+                error: function() {
+                    showToast('Error', 'Failed to process order receipt', 'danger');
+                    receiveBtn.html(originalText);
+                    receiveBtn.prop('disabled', false);
+                }
+            });
+        }
+        
+        // Toast notification function
+        function showToast(title, message, type) {
+            var toast = $('#notificationToast');
+            
+            // Set toast content
+            toast.find('.toast-title').text(title);
+            toast.find('.toast-body').text(message);
+            toast.find('.toast-time').text('just now');
+            
+            // Set toast color based on type
+            toast.removeClass('bg-success bg-danger bg-warning bg-info');
+            
+            switch(type) {
+                case 'success':
+                    toast.find('.toast-header i').removeClass().addClass('bi bi-check-circle-fill text-success me-2');
+                    break;
+                case 'danger':
+                    toast.find('.toast-header i').removeClass().addClass('bi bi-exclamation-circle-fill text-danger me-2');
+                    break;
+                case 'warning':
+                    toast.find('.toast-header i').removeClass().addClass('bi bi-exclamation-triangle-fill text-warning me-2');
+                    break;
+                default:
+                    toast.find('.toast-header i').removeClass().addClass('bi bi-info-circle-fill text-info me-2');
+            }
+            
+            // Show toast
+            var bsToast = new bootstrap.Toast(toast);
+            bsToast.show();
+        }
+    });
+</script>
+{% endblock %}

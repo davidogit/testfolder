@@ -1,0 +1,530 @@
+{% extends "member_base.html" %} {% block title %}{{ title }}{% endblock %} 
+{% block content %}
+<meta name="csrf_token" content="{{ csrf_token }}" />
+<div class="main main-app p-3 p-lg-4">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-lg-10">
+        <!-- Page Header -->
+        <div class="d-flex align-items-center justify-content-between mb-4">
+          <div>
+            <h4 class="fw-bold mb-1">{{ title }}</h4>
+            <p class="text-muted mb-0">{{ description }}</p>
+          </div>
+          {% if payment_type == 'member_deposit' %}
+          <a
+            href="{% url 'transaction_history' tenant_id=request.tenant.id staff_id=request.user.member.staff_id %}"
+            class="btn btn-outline-primary btn-sm"
+          >
+            <i class="ri-history-line me-1"></i> Transaction History
+          </a>
+          {% endif %}
+        </div>
+
+        <div class="row">
+          <!-- Payment Form Card -->
+          <div class="col-lg-7 mb-4 mb-lg-0">
+            <div class="card shadow-sm border-0 rounded-3 h-100">
+              <div class="card-header p-4 border-bottom">
+                <div class="d-flex align-items-center">
+                  <div class="icon-circle bg-success-subtle text-success me-3">
+                    <i class="ri-secure-payment-line fs-4"></i>
+                  </div>
+                  <h5 class="card-title mb-0 fw-bold">Payment Details</h5>
+                </div>
+              </div>
+              <div class="card-body p-4">
+                <form
+                  method="POST"
+                  id="paymentForm"
+                  data-payment-type="{{ payment_type }}"
+                >
+                  {% csrf_token %}
+
+                  <!-- Dynamic Selection Field -->
+                  {% if payment_type == 'member_deposit' %}
+                  <div class="form-group mb-4">
+                    <label for="selection" class="form-label fw-medium"
+                      >Select Scheme</label
+                    >
+                    <div class="input-group">
+                      <span class="input-group-text border-end-0">
+                        <i class="ri-bank-line text-primary"></i>
+                      </span>
+                      <select
+                        name="scheme_id"
+                        id="selection"
+                        class="form-select border-start-0 ps-0"
+                        required
+                      >
+                        <option value="" disabled selected>
+                          Choose scheme type
+                        </option>
+                        {% for scheme in schemes %}
+                        <option value="{{ scheme.id }}">
+                          {{ scheme.name }}
+                        </option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="form-text mt-1" id="selection-description">
+                      Select a scheme to make a contribution
+                    </div>
+                  </div>
+                  {% elif payment_type == 'supplier_payment' %}
+                  <div class="form-group mb-4">
+                    <label for="selection" class="form-label fw-medium"
+                      >Select Supplier</label
+                    >
+                    <div class="input-group">
+                      <span class="input-group-text border-end-0">
+                        <i class="ri-truck-line text-primary"></i>
+                      </span>
+                      <select
+                        name="supplier_id"
+                        id="selection"
+                        class="form-select border-start-0 ps-0"
+                        required
+                      >
+                        <option value="" disabled selected>
+                          Choose supplier
+                        </option>
+                        {% for supplier in suppliers %}
+                        <option value="{{ supplier.id }}">
+                          {{ supplier.name }} - {{ supplier.account_number }}
+                        </option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="form-text mt-1" id="selection-description">
+                      Select a supplier to make payment to
+                    </div>
+                  </div>
+                  {% endif %}
+
+                  <!-- Email Address -->
+                  <div class="form-group mb-4">
+                    <label for="email-address" class="form-label fw-medium"
+                      >Email Address</label
+                    >
+                    <div class="input-group">
+                      <span class="input-group-text border-end-0">
+                        <i class="ri-mail-line text-primary"></i>
+                      </span>
+                      <input
+                        name="email"
+                        type="email"
+                        id="email-address"
+                        class="form-control border-start-0 ps-0"
+                        placeholder="Your email address"
+                        required
+                        value="{{ request.user.email }}"
+                      />
+                    </div>
+                    <div class="form-text mt-1">
+                      Payment receipt will be sent to this email
+                    </div>
+                  </div>
+
+                  <!-- Amount Input -->
+                  <div class="form-group mb-4">
+                    <label for="amount" class="form-label fw-medium"
+                      >Amount (GHS)</label
+                    >
+                    <div class="input-group">
+                      <span class="input-group-text border-end-0">
+                        <i class="ri-money-cedi-circle-line text-primary"></i>
+                      </span>
+                      <input
+                        name="amount"
+                        type="number"
+                        id="amount"
+                        class="form-control border-start-0 ps-0"
+                        placeholder="Enter amount in GHS"
+                        min="1"
+                        step="0.01"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <!-- Description for supplier payments -->
+                  {% if payment_type == 'supplier_payment' %}
+                  <div class="form-group mb-4">
+                    <label for="description" class="form-label fw-medium"
+                      >Description (Optional)</label
+                    >
+                    <div class="input-group">
+                      <span class="input-group-text border-end-0">
+                        <i class="ri-file-text-line text-primary"></i>
+                      </span>
+                      <input
+                        name="description"
+                        type="text"
+                        id="description"
+                        class="form-control border-start-0 ps-0"
+                        placeholder="Payment description"
+                      />
+                    </div>
+                  </div>
+                  {% endif %}
+
+                  <input
+                    type="hidden"
+                    id="reference"
+                    name="reference"
+                    value="{{ reference }}"
+                  />
+
+                  <!-- Payment Security Note -->
+                  <div
+                    class="alert alert-light border-0 bg-light-subtle rounded-3 mb-4"
+                  >
+                    <div class="d-flex">
+                      <i
+                        class="ri-shield-check-line text-success fs-5 me-2 mt-1"
+                      ></i>
+                      <div>
+                        <h6 class="fw-medium mb-1">Secure Payment</h6>
+                        <p class="mb-0 small">
+                          Your payment information is encrypted and securely
+                          processed by Paystack.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Submit Button -->
+                  <div class="form-submit">
+                    <button
+                      type="button"
+                      onclick="initiatePayment()"
+                      id="payButton"
+                      class="btn btn-primary btn-lg w-100 py-3"
+                    >
+                      <i class="ri-bank-card-line me-2"></i>
+                      <span id="buttonText">Make Payment</span>
+                      <span
+                        id="loadingSpinner"
+                        class="spinner-border spinner-border-sm ms-2 d-none"
+                      ></span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Info Card -->
+          <div class="col-lg-5">
+            <div
+              class="card shadow-sm border-0 rounded-3 bg-light-subtle h-100"
+            >
+              <div class="card-body p-4">
+                <h5 class="fw-bold mb-4">
+                  <i class="ri-information-line text-primary me-2"></i> Payment
+                  Information
+                </h5>
+
+                <div class="payment-methods mb-4 pb-3 border-bottom">
+                  <h6 class="fw-medium mb-3">Accepted Payment Methods</h6>
+                  <div class="d-flex flex-wrap gap-2">
+                    <div class="payment-method-badge p-2 rounded shadow-sm">
+                      <i class="ri-visa-line fs-4 text-primary"></i>
+                    </div>
+                    <div class="payment-method-badge p-2 rounded shadow-sm">
+                      <i class="ri-mastercard-line fs-4 text-primary"></i>
+                    </div>
+                    <div class="payment-method-badge p-2 rounded shadow-sm">
+                      <i class="ri-bank-card-line fs-4 text-primary"></i>
+                    </div>
+                    <div class="payment-method-badge p-2 rounded shadow-sm">
+                      <i class="ri-smartphone-line fs-4 text-primary"></i>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="payment-steps mb-4">
+                  <h6 class="fw-medium mb-3">Payment Process</h6>
+                  <div class="timeline">
+                    <div class="timeline-item mb-3 pb-3 border-bottom">
+                      <div class="d-flex">
+                        <div
+                          class="timeline-marker bg-primary text-white rounded-circle me-3"
+                        >
+                          1
+                        </div>
+                        <div>
+                          <h6 class="fw-medium mb-1">
+                            Select {% if payment_type == 'member_deposit' %}
+                            Scheme {% else %} Supplier {% endif %}
+                          </h6>
+                          <p class="text-muted mb-0 small">
+                            {% if payment_type == 'member_deposit' %} Choose the
+                            scheme you want to contribute to {% else %} Choose
+                            the supplier you want to pay {% endif %}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="timeline-item mb-3 pb-3 border-bottom">
+                      <div class="d-flex">
+                        <div
+                          class="timeline-marker bg-primary text-white rounded-circle me-3"
+                        >
+                          2
+                        </div>
+                        <div>
+                          <h6 class="fw-medium mb-1">Enter Details</h6>
+                          <p class="text-muted mb-0 small">
+                            Provide your email and payment amount
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="timeline-item mb-3 pb-3 border-bottom">
+                      <div class="d-flex">
+                        <div
+                          class="timeline-marker bg-primary text-white rounded-circle me-3"
+                        >
+                          3
+                        </div>
+                        <div>
+                          <h6 class="fw-medium mb-1">Complete Payment</h6>
+                          <p class="text-muted mb-0 small">
+                            Securely pay using Paystack's payment gateway
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="timeline-item">
+                      <div class="d-flex">
+                        <div
+                          class="timeline-marker bg-success text-white rounded-circle me-3"
+                        >
+                          4
+                        </div>
+                        <div>
+                          <h6 class="fw-medium mb-1">Confirmation</h6>
+                          <p class="text-muted mb-0 small">
+                            Receive confirmation and receipt via email
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="payment-faq mt-4 pt-3 border-top">
+                  <h6 class="fw-medium mb-3">Frequently Asked Questions</h6>
+                  <div class="accordion accordion-flush" id="paymentFAQ">
+                    <div class="accordion-item border-0 bg-transparent">
+                      <h2 class="accordion-header">
+                        <button
+                          class="accordion-button collapsed bg-transparent p-0 py-2"
+                          type="button"
+                          data-bs-toggle="collapse"
+                          data-bs-target="#faq1"
+                        >
+                          <small class="fw-medium"
+                            >Is my payment information secure?</small
+                          >
+                        </button>
+                      </h2>
+                      <div
+                        id="faq1"
+                        class="accordion-collapse collapse"
+                        data-bs-parent="#paymentFAQ"
+                      >
+                        <div class="accordion-body p-0 pb-3">
+                          <small class="text-muted">
+                            Yes, all payment information is encrypted and
+                            securely processed through Paystack's PCI-DSS
+                            compliant platform.
+                          </small>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="accordion-item border-0 bg-transparent">
+                      <h2 class="accordion-header">
+                        <button
+                          class="accordion-button collapsed bg-transparent p-0 py-2"
+                          type="button"
+                          data-bs-toggle="collapse"
+                          data-bs-target="#faq2"
+                        >
+                          <small class="fw-medium"
+                            >How soon will my payment be reflected?</small
+                          >
+                        </button>
+                      </h2>
+                      <div
+                        id="faq2"
+                        class="accordion-collapse collapse"
+                        data-bs-parent="#paymentFAQ"
+                      >
+                        <div class="accordion-body p-0 pb-3">
+                          <small class="text-muted">
+                            Payments are typically processed immediately and
+                            reflected in your account within minutes.
+                          </small>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Close col-lg-5 -->
+      </div>
+      <!-- Close row -->
+    </div>
+    <!-- Close col-lg-10 -->
+  </div>
+  <!-- Close container -->
+</div>
+<!-- Close main -->
+
+{% endblock %} {% block extra_js %}
+<script src="https://js.paystack.co/v1/inline.js"></script>
+<script>
+  const PAYSTACK_PUBLIC_KEY = "{{ PAYSTACK_PUBLIC_KEY }}";
+
+  function initiatePayment() {
+    const form = document.getElementById("paymentForm");
+    const payButton = document.getElementById("payButton");
+    const buttonText = document.getElementById("buttonText");
+    const loadingSpinner = document.getElementById("loadingSpinner");
+    const paymentType = form.dataset.paymentType;
+
+    // Validate form
+    if (!form.checkValidity()) {
+      form.reportValidity();
+      return;
+    }
+
+    // Show loading state
+    payButton.disabled = true;
+    buttonText.textContent = "Processing...";
+    loadingSpinner.classList.remove("d-none");
+
+    // Prepare form data
+    const formData = new FormData(form);
+    const data = {
+      amount: formData.get("amount"),
+      email: formData.get("email"),
+      reference: formData.get("reference"),
+    };
+
+    // Add type-specific data
+    if (paymentType === "member_deposit") {
+      data.scheme_id = formData.get("scheme_id");
+    } else if (paymentType === "supplier_payment") {
+      data.supplier_id = formData.get("supplier_id");
+      data.description = formData.get("description");
+    }
+
+    // Make API request
+    fetch(window.location.href, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": "{{ csrf_token }}",
+      },
+      body: JSON.stringify(data),
+    })
+      .then((response) => response.json())
+      .then((result) => {
+        if (result.status) {
+          // Open Paystack payment modal
+          const paystack = new PaystackPop();
+          paystack.newTransaction({
+            key: PAYSTACK_PUBLIC_KEY,
+            email: data.email,
+            amount: result.amount_in_kobo || data.amount * 100,
+            ref: result.reference,
+            onSuccess: function (transaction) {
+              // Redirect to success page or show success message
+              window.location.href =
+                "{% url 'payment_success' %}?reference=" + result.reference;
+            },
+            onCancel: function () {
+              resetButtonState();
+              showAlert("Payment was cancelled", "warning");
+            },
+          });
+        } else {
+          resetButtonState();
+          showAlert(result.message || "Payment initiation failed", "error");
+        }
+      })
+      .catch((error) => {
+        resetButtonState();
+        showAlert("Network error. Please try again.", "error");
+        console.error("Payment error:", error);
+      });
+  }
+
+  function resetButtonState() {
+    const payButton = document.getElementById("payButton");
+    const buttonText = document.getElementById("buttonText");
+    const loadingSpinner = document.getElementById("loadingSpinner");
+
+    payButton.disabled = false;
+    buttonText.textContent = "Make Payment";
+    loadingSpinner.classList.add("d-none");
+  }
+
+  function showAlert(message, type = "error") {
+    // Remove existing alerts
+    const existingAlerts = document.querySelectorAll(".alert-dismissible");
+    existingAlerts.forEach((alert) => alert.remove());
+
+    const alertClass = type === "error" ? "alert-danger" : "alert-warning";
+    const icon =
+      type === "error" ? "ri-error-warning-line" : "ri-information-line";
+
+    const alertDiv = document.createElement("div");
+    alertDiv.className = `alert ${alertClass} alert-dismissible fade show mb-4`;
+    alertDiv.innerHTML = `
+        <i class="${icon} me-2"></i>
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+
+    const form = document.getElementById("paymentForm");
+    form.parentNode.insertBefore(alertDiv, form);
+  }
+
+  // Add input validation
+  document.addEventListener("DOMContentLoaded", function () {
+    const amountInput = document.getElementById("amount");
+    const emailInput = document.getElementById("email-address");
+
+    amountInput.addEventListener("input", function (e) {
+      if (e.target.value < 1) {
+        e.target.setCustomValidity("Amount must be at least GHS 1.00");
+      } else {
+        e.target.setCustomValidity("");
+      }
+    });
+
+    emailInput.addEventListener("input", function (e) {
+      const email = e.target.value;
+      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!emailPattern.test(email)) {
+        e.target.setCustomValidity("Please enter a valid email address");
+      } else {
+        e.target.setCustomValidity("");
+      }
+    });
+  });
+</script>
+{% endblock %} 

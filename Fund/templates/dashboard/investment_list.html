@@ -1,0 +1,650 @@
+{% extends 'dashboard/base.html' %}
+
+{% block title %}
+<title>Investments</title>
+{% endblock %}
+
+{% block header %}
+<h5 class="fw-bold"><i class="bi bi-graph-up me-2"></i>Investments</h5>
+{% endblock %}
+
+{% block content %}
+<!-- Add responsive styling -->
+<style>
+  .card-one {
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    border: none;
+  }
+  
+  .card-value {
+    font-size: 1.8rem;
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+    color: #343a40;
+  }
+  
+  .filter-card {
+    background-color: #f8f9fa;
+    padding: 1rem;
+    border-radius: 8px;
+  }
+  
+  .custom-select {
+    height: 42px;
+    border-radius: 6px;
+    border: 1px solid #ced4da;
+    padding: 0.375rem 0.75rem;
+    width: 100%;
+    font-size: 0.95rem;
+    background-color: #fff;
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  }
+  
+  .custom-select:focus {
+    border-color: #80bdff;
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+  }
+  
+  .table-container {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  
+  .table-four {
+    white-space: nowrap;
+    font-size: 0.9rem;
+  }
+  
+  .table-four th {
+    position: sticky;
+    top: 0;
+    background-color: #f8f9fa;
+    z-index: 10;
+    font-weight: 600;
+  }
+  
+  .status-badge {
+    padding: 0.35em 0.65em;
+    font-size: 0.75em;
+    font-weight: 500;
+    border-radius: 30px;
+  }
+  
+  .loading-spinner {
+    display: none;
+    text-align: center;
+    padding: 2rem;
+  }
+  
+  .instrument-link {
+    color: #0d6efd;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  
+  .instrument-link:hover {
+    text-decoration: underline;
+  }
+  
+  /* Pagination styling */
+  .pagination {
+    margin-top: 1.5rem;
+  }
+  
+  .pagination .page-link {
+    padding: 0.5rem 0.75rem;
+    color: #495057;
+  }
+  
+  .pagination .page-item.active .page-link {
+    background-color: #0d6efd;
+    border-color: #0d6efd;
+    color: white;
+  }
+  
+  .pagination .page-link:hover {
+    cursor: pointer;
+  }
+  
+  /* Investment summary cards */
+  .summary-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  
+  .summary-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+  
+  #investment-message {
+    display: none;
+    padding: 2rem;
+    text-align: center;
+  }
+  
+  /* Hide ajax pagination initially */
+  #ajax-pagination {
+    display: none;
+  }
+  
+  /* Show standard pagination initially */
+  #standard-pagination {
+    display: block;
+  }
+</style>
+
+<div class="main main-app p-3 p-lg-4">
+  <!-- Summary Cards -->
+  <div class="row g-3 justify-content-center mb-4">
+    <div class="col-md-12 col-xl-10">
+      <div class="card card-one summary-card">
+        <div class="card-body">
+          <div class="row">
+            <div class="col-md-4 mb-3 mb-md-0">
+              <h3 class="card-value">{{ investment_count }}</h3>
+              <label class="card-title fw-medium text-dark mb-1">Total Investments</label>
+              <div class="progress mt-2" style="height: 5px;">
+                <div class="progress-bar bg-primary" role="progressbar" style="width: 100%"></div>
+              </div>
+            </div>
+            <div class="col-md-4 mb-3 mb-md-0">
+              <h3 class="card-value">{{ T_bills_count }}</h3>
+              <label class="card-title fw-medium text-dark mb-1">Treasury Bills</label>
+              <div class="progress mt-2" style="height: 5px;">
+                <div class="progress-bar bg-success" role="progressbar" style="width: {{ T_bills_percentage }}%"></div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <h3 class="card-value">{{ F_deposit_count }}</h3>
+              <label class="card-title fw-medium text-dark mb-1">Fixed Deposits</label>
+              <div class="progress mt-2" style="height: 5px;">
+                <div class="progress-bar bg-warning" role="progressbar" style="width: {{ F_deposit_percentage }}%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Investment Filter -->
+  <div class="row justify-content-center mb-4">
+    <div class="col-12 col-md-10 col-lg-10">
+      <div class="card card-one filter-card">
+        <div class="card-body">
+          <div class="row align-items-center">
+            <div class="col-md-3">
+              <label for="inv_selector" class="form-label fw-medium">Filter Investments</label>
+            </div>
+            <div class="col-md-6">
+              <select name="inv_selector" id="inv_selector" class="form-select custom-select">
+                <option value="all" selected>All Investments</option>
+                <option value="Treasury Bill">Treasury Bills</option>
+                <option value="Fixed Deposit">Fixed Deposits</option>
+              </select>
+            </div>
+            <div class="col-md-3 mt-3 mt-md-0">
+              <button id="reset-filter" class="btn btn-outline-secondary w-100">
+                <i class="bi bi-arrow-repeat me-1"></i> Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Investment Table -->
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-11">
+      <div class="card card-one">
+        <div class="card-header d-flex justify-content-between align-items-center py-3">
+          <h6 class="card-title mb-0">
+            <i class="bi bi-table me-2"></i>
+            <span id="table-title">Investment Records</span>
+          </h6>
+          <div>
+            <span class="badge bg-primary" id="record-count">{{ investments|length }}</span>
+            <span class="ms-1 text-muted">Records</span>
+          </div>
+        </div>
+        
+        <div class="card-body p-0">
+          <!-- Loading spinner -->
+          <div id="loading-spinner" class="loading-spinner">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-3">Loading investments...</p>
+          </div>
+          
+          <!-- No results message -->
+          <div id="investment-message" class="py-5">
+            <i class="bi bi-search fs-1 text-muted mb-3 d-block"></i>
+            <h5 id="message-title">No Investments Found</h5>
+            <p id="message-text" class="text-muted">There are no investments matching your filter criteria.</p>
+          </div>
+          
+          <!-- Table container -->
+          <div id="investment-table-container" class="table-container">
+            <table class="table table-four table-hover table-bordered mb-0" id="investment-table">
+              <thead>
+                <tr>
+                  <th class="text-center">#</th>
+                  <th class="text-center">Instrument No.</th>
+                  <th class="text-center">Approval Status</th>
+                  <th class="text-center">Investment Name</th>
+                  <th class="text-center">Category</th>
+                  <th class="text-center">Type</th>
+                  <th class="text-center">Account Type</th>
+                  <th class="text-center">Account Number</th>
+                  <th class="text-center">Principal Amount</th>
+                  <th class="text-center">Percentage Interest (%)</th>
+                  <th class="text-center">Accumulated Interest</th>
+                  <th class="text-center">Closing Balance</th>
+                  <th class="text-center">Investment start Date</th>
+                  <th class="text-center">Maturity Date</th>
+                  <th class="text-center">Tenure</th>
+                  <th class="text-center">Days Left</th>
+                  <th class="text-center">Status</th>
+                  <th class="text-center">Date Created</th>
+                  <th class="text-center">Last Updated</th>
+                  <th class="text-center">Roll Over</th>
+                </tr>
+              </thead>
+              <tbody id="investment-table-body">
+                {% for investment in investments %}
+                <tr>
+                  <td>{{ forloop.counter0|add:investments.start_index|default:forloop.counter }}</td>
+                  <td><a href="{% url 'investment_detail' scheme_name=request.scheme_name tenant_id=request.tenant.id pk=investment.pk %}" class="instrument-link">{{ investment.invoice_number }}</a></td>
+                  <td>
+                    {% if investment.approved %}
+                    <span class="badge bg-success status-badge">Approved</span>
+                    {% else %}
+                    <span class="badge bg-warning status-badge">Not Verified</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ investment.account_name }}</td>
+                  <td>{{ investment.investment_type }}</td>
+                  <td>{{ investment.type_of_tbill }}</td>
+                  <td>{{ investment.account_type }}</td>
+                  <td>{{ investment.account_number }}</td>
+                  <td>{{ investment.principal_amount|floatformat:2 }}</td>
+                  <td>{{ investment.interest_percentage }}</td>
+                  <td>{{ investment.interest_amount|floatformat:2 }}</td>
+                  <td>{{ investment.closing_amount|floatformat:2 }}</td>
+                  <td>{{ investment.interest_start_date }}</td>
+                  <td>{{ investment.interest_end_date }}</td>
+                  <td>{{ investment.tenure }} days</td>
+                  <td>{{ investment.remaining_days }} days</td>
+                  <td>{{ investment.status }}</td>
+                  <td>{{ investment.created_date }}</td>
+                  <td>{{ investment.updated_date }}</td>
+                  <td>
+                    <select class="form-select form-select-sm" name="rollover">
+                    {% if investment.rollover_count >= 1 %}
+                    <option value="Roll over">R</option>
+                    {% else %}
+                    <option value="Null">N</option>
+                    {% endif %}
+                    </select>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr>
+                  <td colspan="20" class="text-center py-5">
+                    <i class="bi bi-clipboard-x fs-1 text-muted mb-3 d-block"></i>
+                    <h5>No Investments Found</h5>
+                    <p class="text-muted">There are no investments available at this time.</p>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        
+        <!-- Standard Pagination (for initial page load) -->
+        <div class="card-footer" id="standard-pagination">
+          <nav aria-label="Page navigation">
+            {% if is_paginated %}
+            <ul class="pagination justify-content-center mb-0">
+              {% if investments.has_previous %}
+              <li class="page-item">
+                <a class="page-link" href="?page=1" aria-label="First">
+                  <span aria-hidden="true">&laquo;&laquo;</span>
+                </a>
+              </li>
+              <li class="page-item">
+                <a class="page-link" href="?page={{ investments.previous_page_number }}" aria-label="Previous">
+                  <span aria-hidden="true">&laquo;</span>
+                </a>
+              </li>
+              {% else %}
+              <li class="page-item disabled">
+                <a class="page-link" href="#" aria-label="First">
+                  <span aria-hidden="true">&laquo;&laquo;</span>
+                </a>
+              </li>
+              <li class="page-item disabled">
+                <a class="page-link" href="#" aria-label="Previous">
+                  <span aria-hidden="true">&laquo;</span>
+                </a>
+              </li>
+              {% endif %}
+
+              <li class="page-item active">
+                <span class="page-link">
+                  Page {{ investments.number }} of {{ investments.paginator.num_pages }}
+                </span>
+              </li>
+
+              {% if investments.has_next %}
+              <li class="page-item">
+                <a class="page-link" href="?page={{ investments.next_page_number }}" aria-label="Next">
+                  <span aria-hidden="true">&raquo;</span>
+                </a>
+              </li>
+              <li class="page-item">
+                <a class="page-link" href="?page={{ investments.paginator.num_pages }}" aria-label="Last">
+                  <span aria-hidden="true">&raquo;&raquo;</span>
+                </a>
+              </li>
+              {% else %}
+              <li class="page-item disabled">
+                <a class="page-link" href="#" aria-label="Next">
+                  <span aria-hidden="true">&raquo;</span>
+                </a>
+              </li>
+              <li class="page-item disabled">
+                <a class="page-link" href="#" aria-label="Last">
+                  <span aria-hidden="true">&raquo;&raquo;</span>
+                </a>
+              </li>
+              {% endif %}
+            </ul>
+            {% endif %}
+          </nav>
+        </div>
+        
+        <!-- AJAX Pagination (for filtered results) -->
+        <div class="card-footer" id="ajax-pagination" style="display: none;">
+          <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center mb-0">
+              <!-- This will be populated by JavaScript -->
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  $(document).ready(function(){
+    // Get tenant_id from URL path
+    const tenant_id = '{{ request.tenant.id }}';
+    const scheme_id = '{{ request.scheme_name }}';
+    
+    // Function to format numbers with commas
+    function formatNumber(number) {
+      return parseFloat(number).toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
+    }
+    
+    // Function to build AJAX pagination
+    function buildAjaxPagination(currentPage, totalPages, type) {
+      const paginationContainer = $('#ajax-pagination ul');
+      paginationContainer.empty();
+      
+      if (totalPages <= 1) {
+        return;
+      }
+      
+      // First and Previous buttons
+      if (currentPage > 1) {
+        paginationContainer.append(`
+          <li class="page-item">
+            <a class="page-link" data-page="1" aria-label="First">
+              <span aria-hidden="true">&laquo;&laquo;</span>
+            </a>
+          </li>
+          <li class="page-item">
+            <a class="page-link" data-page="${currentPage - 1}" aria-label="Previous">
+              <span aria-hidden="true">&laquo;</span>
+            </a>
+          </li>
+        `);
+      } else {
+        paginationContainer.append(`
+          <li class="page-item disabled">
+            <a class="page-link" href="#" aria-label="First">
+              <span aria-hidden="true">&laquo;&laquo;</span>
+            </a>
+          </li>
+          <li class="page-item disabled">
+            <a class="page-link" href="#" aria-label="Previous">
+              <span aria-hidden="true">&laquo;</span>
+            </a>
+          </li>
+        `);
+      }
+      
+      // Current page indicator
+      paginationContainer.append(`
+        <li class="page-item active">
+          <span class="page-link">
+            Page ${currentPage} of ${totalPages}
+          </span>
+        </li>
+      `);
+      
+      // Next and Last buttons
+      if (currentPage < totalPages) {
+        paginationContainer.append(`
+          <li class="page-item">
+            <a class="page-link" data-page="${currentPage + 1}" aria-label="Next">
+              <span aria-hidden="true">&raquo;</span>
+            </a>
+          </li>
+          <li class="page-item">
+            <a class="page-link" data-page="${totalPages}" aria-label="Last">
+              <span aria-hidden="true">&raquo;&raquo;</span>
+            </a>
+          </li>
+        `);
+      } else {
+        paginationContainer.append(`
+          <li class="page-item disabled">
+            <a class="page-link" href="#" aria-label="Next">
+              <span aria-hidden="true">&raquo;</span>
+            </a>
+          </li>
+          <li class="page-item disabled">
+            <a class="page-link" href="#" aria-label="Last">
+              <span aria-hidden="true">&raquo;&raquo;</span>
+            </a>
+          </li>
+        `);
+      }
+      
+      // Add click event to pagination links
+      $('#ajax-pagination .page-link').not('.disabled, .active').on('click', function() {
+        const page = $(this).data('page');
+        fetchInvestments(type, page);
+      });
+    }
+    
+    // Function to update the table with new data
+    function updateTable(data) {
+      const tableBody = $('#investment-table-body');
+      tableBody.empty();
+      
+      if (data.investments && data.investments.length > 0) {
+        // Hide message, show table
+        $('#investment-message').hide();
+        $('#investment-table-container').show();
+        
+        // Update record count
+        $('#record-count').text(data.investments.length);
+        
+        // Update the table title based on the selected type
+        const selectedType = $('#inv_selector').val();
+        if (selectedType === 'all') {
+          $('#table-title').text('All Investments');
+        } else if (selectedType === 't-bills') {
+          $('#table-title').text('Treasury Bills');
+        } else if (selectedType === 'f-deposits') {
+          $('#table-title').text('Fixed Deposits');
+        }
+        
+        // Add rows to the table
+        $.each(data.investments, function(index, investment) {
+          const approvedBadge = investment.approved ? 
+            '<span class="badge bg-success status-badge">Approved</span>' : 
+            '<span class="badge bg-warning status-badge">Not Verified</span>';
+          
+          const rolloverOption = investment.rollover_count >= 1 ? 
+            '<option value="Roll over">R</option>' : 
+            '<option value="Null">N</option>';
+          
+          const detailUrl = `/${tenant_id}/fund/${scheme_id}/investmentDetail/${investment.id}/`;
+          
+          const row = `
+            <tr>
+              <td>${index + 1}</td>
+              <td><a href="${detailUrl}" class="instrument-link">${investment.invoice_number}</a></td>
+              <td>${approvedBadge}</td>
+              <td>${investment.account_name}</td>
+              <td>${investment.investment_type}</td>
+              <td>${investment.type_of_tbill || '-'}</td>
+              <td>${investment.account_type}</td>
+              <td>${investment.account_number}</td>
+              <td>${formatNumber(investment.principal_amount)}</td>
+              <td>${investment.interest_percentage}</td>
+              <td>${formatNumber(investment.interest_amount)}</td>
+              <td>${formatNumber(investment.closing_amount)}</td>
+              <td>${investment.interest_start_date}</td>
+              <td>${investment.interest_end_date}</td>
+              <td>${investment.tenure} days</td>
+              <td>${investment.remaining_days} days</td>
+              <td>${investment.status}</td>
+              <td>${investment.created_date}</td>
+              <td>${investment.updated_date}</td>
+              <td>
+                <select class="form-select form-select-sm" name="rollover">
+                  ${rolloverOption}
+                </select>
+              </td>
+            </tr>
+          `;
+          
+          tableBody.append(row);
+        });
+        
+        // Build AJAX pagination with the data from response
+        if (data.pagination) {
+          // Hide standard pagination, show AJAX pagination
+          $('#standard-pagination').hide();
+          $('#ajax-pagination').show();
+          
+          buildAjaxPagination(
+            data.pagination.current_page,
+            data.pagination.total_pages,
+            data.pagination.type
+          );
+        }
+      } else {
+        // Show message, hide table
+        $('#investment-table-container').hide();
+        $('#investment-message').show();
+        $('#message-title').text('No Investments Found');
+        
+        const selectedType = $('#inv_selector').val();
+        if (selectedType === 'all') {
+          $('#message-text').text('There are no investments available at this time.');
+        } else if (selectedType === 't-bills') {
+          $('#message-text').text('There are no Treasury Bills available at this time.');
+        } else if (selectedType === 'f-deposits') {
+          $('#message-text').text('There are no Fixed Deposits available at this time.');
+        }
+        
+        // Hide both paginations
+        $('#standard-pagination').hide();
+        $('#ajax-pagination').hide();
+      }
+    }
+    
+    // Function to handle AJAX filtering
+    function fetchInvestments(type, page = 1) {
+      // Show loading spinner
+      $('#investment-table-container').hide();
+      $('#investment-message').hide();
+      $('#loading-spinner').show();
+      
+      // Make AJAX request
+      $.ajax({
+        url: `/${tenant_id}/fund/${scheme_id}/investments/filter/`,
+        type: 'GET',
+        data: {
+          'type': type,
+          'page': page
+        },
+        success: function(response) {
+          // Hide loading spinner
+          $('#loading-spinner').hide();
+          
+          if (response.status === 'success') {
+            updateTable(response);
+          } else {
+            // Show error message
+            $('#investment-table-container').hide();
+            $('#investment-message').show();
+            $('#message-title').text('Error Loading Data');
+            $('#message-text').text('There was a problem loading the investment data. Please try again.');
+            
+            // Hide both paginations
+            $('#standard-pagination').hide();
+            $('#ajax-pagination').hide();
+          }
+        },
+        error: function() {
+          // Hide loading spinner
+          $('#loading-spinner').hide();
+          
+          // Show error message
+          $('#investment-table-container').hide();
+          $('#investment-message').show();
+          $('#message-title').text('Error Loading Data');
+          $('#message-text').text('There was a problem loading the investment data. Please try again.');
+          
+          // Hide both paginations
+          $('#standard-pagination').hide();
+          $('#ajax-pagination').hide();
+        }
+      });
+    }
+    
+    // Handle select change event
+    $('#inv_selector').change(function() {
+      const selectedValue = $(this).val();
+      
+      // If "all" is selected, refresh the page to show all investments
+      if (selectedValue === 'all') {
+        window.location.href = window.location.pathname;
+        return;
+      }
+      
+      // Otherwise fetch the filtered investments
+      fetchInvestments(selectedValue);
+    });
+    
+    // Handle reset button click
+    $('#reset-filter').click(function() {
+      $('#inv_selector').val('all');
+      window.location.href = window.location.pathname;
+    });
+  });
+</script>
+{% endblock %}

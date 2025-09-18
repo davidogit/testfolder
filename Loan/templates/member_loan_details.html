@@ -1,0 +1,974 @@
+{% extends 'member_base.html' %}
+{% block title %}<title>Loan Details - #{{ loan.id }}</title>{% endblock %}
+{% block header %}
+    <h5 class="fw-bold mb-0"><i class="bi bi-credit-card me-2"></i>Loan Details - #{{ loan.id }}</h5>
+{% endblock %}
+{% block content %}
+<div class="main main-app p-3 p-lg-4">
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Amortization Schedule - Main Content -->
+            <div class="col-lg-8">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0 fw-bold">Amortization Schedule</h6>
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
+                                    id="scheduleFilter" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="bi bi-funnel me-1"></i>Filter
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="scheduleFilter">
+                                <li><a class="dropdown-item active" href="#" data-filter="all">All Payments</a></li>
+                                <li><a class="dropdown-item" href="#" data-filter="paid">Paid</a></li>
+                                <li><a class="dropdown-item" href="#" data-filter="pending">Pending</a></li>
+                                <li><a class="dropdown-item" href="#" data-filter="overdue">Overdue</a></li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-container">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th class="fw-bold">#</th>
+                                        <th class="fw-bold">Due Date</th>
+                                        <th class="fw-bold">Principal</th>
+                                        <th class="fw-bold">Interest</th>
+                                        <th class="fw-bold">Total Payment</th>
+                                        <th class="fw-bold">Balance</th>
+                                        <th class="fw-bold">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for schedule in amortization_schedule %}
+                                    <tr class="schedule-row" data-status="{{ schedule.payment_status }}">
+                                        <td class="fw-medium">{{ schedule.installment_number }}</td>
+                                        <td>{{ schedule.installment_date|date:"M d, Y" }}</td>
+                                        <td>₵{{ schedule.principal_component|floatformat:2 }}</td>
+                                        <td>₵{{ schedule.interest_component|floatformat:2 }}</td>
+                                        <td class="fw-medium">₵{{ schedule.total_installment_amount|floatformat:2 }}</td>
+                                        <td>₵{{ schedule.remaining_balance|floatformat:2 }}</td>
+                                        <td>
+                                            {% if schedule.payment_status == 'PAID' %}
+                                                <span class="badge bg-success-soft text-success">
+                                                    <i class="bi bi-check-circle me-1"></i>Paid
+                                                </span>
+                                            {% elif schedule.payment_status == 'OVERDUE' %}
+                                                <span class="badge bg-danger-soft text-danger">
+                                                    <i class="bi bi-exclamation-triangle me-1"></i>Overdue
+                                                </span>
+                                            {% else %}
+                                                <span class="badge bg-warning-soft text-warning">
+                                                    <i class="bi bi-clock me-1"></i>Pending
+                                                </span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- Loan Overview and Actions - Sidebar -->
+            <div class="col-lg-4">
+                <div class="sticky-sidebar">
+                    <!-- Loan Overview Card -->
+                    <div class="card shadow-sm mb-4">
+                        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold">Loan Overview</h6>
+                            <span class="badge bg-success">{{ loan.status }}</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3 mb-4">
+                                <div class="col-6">
+                                    <div class="text-muted small">Loan Type</div>
+                                    <div class="fw-medium">{{ loan.loan_type.name }}</div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="text-muted small">Disbursement</div>
+                                    <div class="fw-medium">{{ loan.disbursement_date|date:"M d, Y" }}</div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="text-muted small">Original Amount</div>
+                                    <div class="fw-medium">₵{{ loan.amount_requested|floatformat:2 }}</div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="text-muted small">Interest</div>
+                                    <div class="fw-medium text-primary">₵{{ loan.interest_amount|floatformat:2 }}</div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="text-muted small">Interest Rate</div>
+                                    <div class="fw-medium">{{ loan.interest_rate }}%</div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="text-muted small">Monthly Payment</div>
+                                    <div class="fw-medium">₵{{ loan.monthly_installments|floatformat:2 }}</div>
+                                </div>
+                            </div>
+                            <!-- Payment Progress -->
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted small">Progress</span>
+                                    <span class="fw-medium small">{{ percentage_paid }}% paid</span>
+                                </div>
+                                <div class="progress mb-3" style="height: 8px;">
+                                    <div class="progress-bar bg-success" role="progressbar"
+                                         style="width: {{ percentage_paid }}%;"
+                                         aria-valuenow="{{ percentage_paid }}"
+                                         aria-valuemin="0"
+                                         aria-valuemax="100"></div>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <div class="text-muted small">Amount Paid</div>
+                                    <div class="fw-medium text-success">₵{{ total_repayments|floatformat:2 }}</div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="text-muted small">Outstanding</div>
+                                    <div class="fw-medium text-primary">₵{{ outstanding_balance|floatformat:2 }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Quick Actions Card -->
+                    <div class="card shadow-sm">
+                        <div class="card-header py-3">
+                            <h6 class="mb-0 fw-bold">Quick Actions</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <div class="text-muted small">Next Payment Due</div>
+                                <div class="fw-bold {% if next_payment_overdue %}text-danger{% else %}text-primary{% endif %}">
+                                    {{ next_payment_date|date:"M d, Y" }}
+                                </div>
+                                {% if next_payment_overdue %}
+                                    <small class="text-danger">
+                                        <i class="bi bi-exclamation-triangle me-1"></i>Overdue
+                                    </small>
+                                {% endif %}
+                            </div>
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-primary {% if loan.is_loan_fully_paid %}disabled{% endif %}" data-bs-toggle="modal" data-bs-target="#paymentModal">
+                                    <i class="bi bi-credit-card me-2"></i>Make Payment
+                                </button>
+                                <button class="btn btn-success {% if loan.is_loan_fully_paid %}disabled{% endif %}" data-bs-toggle="modal" data-bs-target="#topupModal">
+                                    <i class="bi bi-plus-circle me-2"></i>Request Top-up
+                                </button>
+                                <button class="btn btn-outline-secondary" onclick="downloadStatement()">
+                                    <i class="bi bi-download me-2"></i>Download Statement
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Make Payment Modal -->
+<div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="paymentModalLabel">
+                    <i class="bi bi-credit-card me-2"></i>Make Payment
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="paymentForm">
+                    {% csrf_token %}
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <div class="card border bg-light">
+                                <div class="card-body">
+                                    <h6 class="fw-bold mb-3">Payment Summary</h6>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted">Outstanding Balance:</span>
+                                        <span class="fw-medium">₵{{ outstanding_balance|floatformat:2 }}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted">Next Payment Due:</span>
+                                        <span class="fw-medium">{% if loan.is_loan_fully_paid %}Paid Off{% else %} ₵{{ loan.monthly_installments|floatformat:2 }} {% endif %}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between">
+                                        <span class="text-muted">Due Date:</span>
+                                        <span class="fw-medium">{{ next_payment_date|date:"M d, Y" }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="paymentType" class="form-label fw-medium">Payment Type</label>
+                                <select class="form-select" id="paymentType" name="payment_type" required>
+                                    <option value="">Select payment type</option>
+                                    <option value="partial">Partial Payment</option>
+                                    <option value="full">Full Payment (Pay Off Loan)</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="paymentAmount" class="form-label fw-medium">Payment Amount</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">₵</span>
+                                    <input type="number" class="form-control" id="paymentAmount" name="payment_amount"
+                                           placeholder="Enter amount" min="1" step="0.01" required>
+                                </div>
+                                <div class="form-text" id="paymentHint">Enter the amount you want to pay</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="paymentMethod" class="form-label fw-medium">Payment Method</label>
+                                <select class="form-select" id="paymentMethod" name="payment_method" required>
+                                    <option value="">Select payment method</option>
+                                    <option value="mobile_money">Mobile Money</option>
+                                    <option value="bank_transfer">Bank Transfer</option>
+                                    <option value="card">Credit/Debit Card</option>
+                                    <option value="cash">Cash</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="paymentReference" class="form-label fw-medium">Reference (Optional)</label>
+                                <input type="text" class="form-control" id="paymentReference" name="payment_reference"
+                                       placeholder="Transaction reference">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="paymentNote" class="form-label fw-medium">Note (Optional)</label>
+                        <textarea class="form-control" id="paymentNote" name="payment_note" rows="3"
+                                  placeholder="Add a note to this payment"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="submitPayment" data-loan-id="{{ loan.id }}">
+                    <i class="bi bi-credit-card me-2"></i>Process Payment
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loan Top-up Modal -->
+<div class="modal fade" id="topupModal" tabindex="-1" aria-labelledby="topupModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="topupModalLabel">
+                    <i class="bi bi-plus-circle me-2"></i>Request Loan Top-up
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="topupForm">
+                    {% csrf_token %}
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <div class="card border bg-light">
+                                <div class="card-body">
+                                    <h6 class="fw-bold mb-3">Current Loan Summary</h6>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted">Original Amount:</span>
+                                        <span class="fw-medium">₵{{ loan.amount_requested|floatformat:2 }}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted">Outstanding Balance:</span>
+                                        <span class="fw-medium">₵{{ outstanding_balance|floatformat:2 }}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted">Current Monthly Payment:</span>
+                                        <span class="fw-medium">₵{{ loan.monthly_installments|floatformat:2 }}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between">
+                                        <span class="text-muted">Interest Rate:</span>
+                                        <span class="fw-medium">{{ loan.interest_rate }}%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="topupAmount" class="form-label fw-medium">Top-up Amount</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">₵</span>
+                                    <input type="number" class="form-control" id="topupAmount" name="topup_amount"
+                                           placeholder="Enter top-up amount" min="100" step="0.01" required>
+                                </div>
+                                <div class="form-text">Minimum top-up amount is ₵100.00</div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="newTenure" class="form-label fw-medium">New Total Tenure (Months)</label>
+                                <input type="number" class="form-control" id="newTenure" name="new_tenure"
+                                       placeholder="Enter new tenure" min="6" max="60" required>
+                                <div class="form-text">Choose tenure between 6 to 60 months</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <div class="card border bg-info-soft">
+                                <div class="card-body">
+                                    <h6 class="fw-bold mb-3 text-info">
+                                        <i class="bi bi-calculator me-2"></i>Estimated Top-up Preview
+                                    </h6>
+
+                                    <!-- Loading state -->
+                                    <div id="calculationLoading" class="text-center py-3" style="display: none;">
+                                        <div class="spinner-border spinner-border-sm text-info me-2" role="status">
+                                            <span class="visually-hidden">Loading...</span>
+                                        </div>
+                                        <span class="text-muted">Calculating loan terms...</span>
+                                    </div>
+
+                                    <!-- Preview content -->
+                                    <div id="previewContent">
+                                        <div class="row">
+                                            <div class="col-md-4">
+                                                <div class="text-muted small">New Total Principal</div>
+                                                <div class="fw-bold" id="newTotalPrincipal">₵0.00</div>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <div class="text-muted small">Estimated Monthly Payment</div>
+                                                <div class="fw-bold" id="estimatedMonthlyPayment">₵0.00</div>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <div class="text-muted small">Total Interest</div>
+                                                <div class="fw-bold" id="totalInterest">₵0.00</div>
+                                            </div>
+                                        </div>
+                                        <div class="row">
+                                            <div class="col-md-4">
+                                                <div class="text-muted small">Disbursement Amount</div>
+                                                <div class="fw-bold" id="disbursementAmount">₵0.00</div>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <div class="text-muted small">Total Amount Payable</div>
+                                                <div class="fw-bold" id="totalAmountPayable">₵0.00</div>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <div class="text-muted small">Loan Processing Fee</div>
+                                                <div class="fw-bold" id="loanProcessingFee">₵0.00</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Important disclaimer -->
+                                    <div class="alert alert-warning mt-3 mb-0" style="font-size: 0.875rem;">
+                                        <i class="bi bi-exclamation-triangle me-2"></i>
+                                        <strong>Important:</strong> These calculations are estimates for the <strong>top-up amount only</strong>.
+                                        Upon approval and disbursement, your final loan terms will be recalculated to combine
+                                        both your existing loan balance and the new top-up amount.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="topupPurpose" class="form-label fw-medium">Purpose of Top-up</label>
+                                <select class="form-select" id="topupPurpose" name="topup_purpose" required>
+                                    <option value="">Select purpose</option>
+                                    <option value="business_expansion">Business Expansion</option>
+                                    <option value="home_improvement">Home Improvement</option>
+                                    <option value="education">Education</option>
+                                    <option value="medical_expenses">Medical Expenses</option>
+                                    <option value="debt_consolidation">Debt Consolidation</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <!--<div class="mb-3">
+                                <label for="urgencyLevel" class="form-label fw-medium">Urgency Level</label>
+                                <select class="form-select" id="urgencyLevel" name="urgency_level" required>
+                                    <option value="">Select urgency</option>
+                                    <option value="low">Low - Within 30 days</option>
+                                    <option value="medium">Medium - Within 14 days</option>
+                                    <option value="high">High - Within 7 days</option>
+                                    <option value="urgent">Urgent - Within 3 days</option>
+                                </select>
+                            </div> -->
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="topupReason" class="form-label fw-medium">Detailed Reason for Top-up</label>
+                        <textarea class="form-control" id="topupReason" name="topup_reason" rows="4"
+                                  placeholder="Please provide detailed information about why you need this top-up and how you plan to use the funds..." required></textarea>
+                    </div>
+
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle me-2"></i>
+                        <strong>Note:</strong> Your top-up request will be reviewed by our loan committee.
+                        Processing typically takes 2-5 business days. You will be notified via SMS and email once a decision is made.
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" id="submitTopup" data-loan-id="{{ loan.id }}">
+                    <i class="bi bi-send me-2"></i>Submit Top-up Request
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notification -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080">
+    <div id="notificationToast" class="toast hide" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="toast-header">
+            <i class="bi bi-info-circle me-2"></i>
+            <strong class="me-auto toast-title">Notification</strong>
+            <small class="text-muted toast-time">just now</small>
+            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body">
+            <!-- Toast message will be inserted here -->
+        </div>
+    </div>
+</div>
+
+<style>
+    /* General Styles */
+    body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    }
+
+    /* Card Styles */
+    .card {
+        border: none;
+        border-radius: 0.5rem;
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        transition: box-shadow 0.2s ease-in-out;
+    }
+
+    .card:hover {
+        box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.1);
+    }
+
+    .card.border {
+        border: 1px solid rgba(0, 0, 0, 0.1) !important;
+    }
+
+    /* Table Container with Fixed Height */
+    .table-container {
+        height: 70vh;
+        overflow-y: auto;
+        border-radius: 0 0 0.5rem 0.5rem;
+    }
+
+    /* Responsive table height */
+    @media (max-width: 991.98px) {
+        .table-container {
+            height: 50vh;
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .table-container {
+            height: 40vh;
+            font-size: 0.875rem;
+        }
+    }
+
+    /* Sticky table header */
+    .table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background-color: var(--bs-light);
+        border-top: none;
+        font-size: 0.875rem;
+        padding: 0.75rem;
+    }
+
+    .table td {
+        padding: 0.75rem;
+        vertical-align: middle;
+        font-size: 0.875rem;
+    }
+
+    .table-hover tbody tr:hover {
+        background-color: rgba(0, 0, 0, 0.025);
+    }
+
+    /* Sticky Sidebar */
+    .sticky-sidebar {
+        position: sticky;
+        top: 1rem;
+        height: fit-content;
+    }
+
+    /* Badge Styles */
+    .badge {
+        font-weight: 500;
+        padding: 0.375rem 0.5rem;
+        border-radius: 0.375rem;
+        font-size: 0.75rem;
+    }
+
+    .bg-success-soft {
+        background-color: rgba(25, 135, 84, 0.15);
+    }
+
+    .bg-danger-soft {
+        background-color: rgba(220, 53, 69, 0.15);
+    }
+
+    .bg-warning-soft {
+        background-color: rgba(255, 193, 7, 0.15);
+    }
+
+    .bg-info-soft {
+        background-color: rgba(13, 202, 240, 0.15);
+    }
+
+    /* Modal Styles */
+    .modal-content {
+        border-radius: 0.5rem;
+        border: none;
+        box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.175);
+    }
+
+    .modal-header {
+        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+        padding: 1.25rem;
+    }
+
+    .modal-body {
+        padding: 1.25rem;
+    }
+
+    .modal-footer {
+        border-top: 1px solid rgba(0, 0, 0, 0.1);
+        padding: 1.25rem;
+    }
+
+    /* Form Controls */
+    .form-control, .form-select {
+        border-radius: 0.375rem;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+    }
+
+    /* Button Styles */
+    .btn {
+        border-radius: 0.375rem;
+        padding: 0.5rem 1rem;
+        font-weight: 500;
+        font-size: 0.875rem;
+    }
+
+    /* Progress Bar */
+    .progress {
+        border-radius: 0.375rem;
+        background-color: #e9ecef;
+    }
+
+    /* Loading state */
+    .btn-loading {
+        position: relative;
+        pointer-events: none;
+    }
+
+    .btn-loading::after {
+        content: "";
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        top: 50%;
+        left: 50%;
+        margin-left: -8px;
+        margin-top: -8px;
+        border: 2px solid transparent;
+        border-top-color: currentColor;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+    /* Scrollbar Styling */
+    .table-container::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .table-container::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 3px;
+    }
+
+    .table-container::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 3px;
+    }
+
+    .table-container::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+    }
+</style>
+
+<script>
+    $(document).ready(function(){
+        // Initialize tooltips
+        const tooltipTriggerList = [].slice.call(document.querySelectorAll('[title]'));
+        const tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl)
+        });
+
+        // Filter functionality
+        $('.dropdown-item[data-filter]').on('click', function(e) {
+            e.preventDefault();
+            const filter = $(this).data('filter');
+            // Update active state
+            $('.dropdown-item[data-filter]').removeClass('active');
+            $(this).addClass('active');
+            // Filter rows
+            if (filter === 'all') {
+                $('.schedule-row').show();
+            } else {
+                $('.schedule-row').hide();
+                $('.schedule-row[data-status="' + filter + '"]').show();
+            }
+        });
+
+        // Payment type change handler
+        $('#paymentType').on('change', function() {
+            var paymentType = $(this).val();
+            var paymentAmount = $('#paymentAmount');
+            var paymentHint = $('#paymentHint');
+
+            switch(paymentType) {
+                case 'full':
+                    // disable input field
+                    paymentAmount.prop('disabled', true);
+                    const loanId = '{{ loan.id }}';
+                    fetchFullAmountPayable(loanId);
+                    paymentHint.text('Full outstanding balance - this will pay off your loan completely');
+                    break;
+                case 'partial':
+                    paymentAmount.val('');
+                    paymentHint.text('Enter any amount you want to pay (minimum ₵50.00)');
+                    break;
+                default:
+                    paymentAmount.val('');
+                    paymentHint.text('Enter the amount you want to pay');
+            }
+        });
+
+        // Top-up calculation handlers with debouncing
+        let calculationTimeout;
+        $('#topupAmount, #newTenure').on('input', function() {
+            clearTimeout(calculationTimeout);
+            calculationTimeout = setTimeout(function() {
+                calculateTopupPreview();
+            }, 500); // Wait 500ms after user stops typing
+        });
+
+        // Submit payment
+        $('#submitPayment').on('click', function(e) {
+            e.preventDefault();
+            var form = $('#paymentForm');
+            var submitBtn = $(this);
+            const tenant_id = '{{ request.tenant.id }}';
+
+            // Check if already processing to prevent double submission
+            if (submitBtn.hasClass('btn-loading') || submitBtn.prop('disabled')) {
+                return;
+            }
+
+            // Validate form
+            if (!form[0].checkValidity()) {
+                form[0].reportValidity();
+                return;
+            }
+
+            // Immediately disable button and show loading state
+            submitBtn.addClass('btn-loading').prop('disabled', true);
+            var originalText = submitBtn.html();
+            submitBtn.html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Processing...');
+
+            // Prepare the form data
+            var formData = {
+                'loan_id': $(this).data('loan-id'),
+                'payment_type': $('#paymentType').val(),
+                'payment_amount': $('#paymentAmount').val(),
+                'payment_method': $('#paymentMethod').val(),
+                'payment_reference': $('#paymentReference').val(),
+                'payment_note': $('#paymentNote').val(),
+            };
+
+            // Make AJAX request
+            $.ajax({
+                url: `/${tenant_id}/loans/admin-loan-repayment/`,
+                type: 'POST',
+                data: formData,
+                headers: {
+                    'X-CSRFToken': $('[name=csrfmiddlewaretoken]').val()
+                },
+                success: function(response) {
+                    if (response.status === 'success') {
+                        showToast('Success', response.message || 'Payment processed successfully!', 'success');
+                        $('#paymentModal').modal('hide');
+                        // Reload page after a short delay
+                        setTimeout(function() {
+                            location.reload();
+                        }, 1500);
+                    } else {
+                        showToast('Error', response.message || 'Failed to process payment', 'danger');
+                        // Re-enable button on error
+                        submitBtn.removeClass('btn-loading').prop('disabled', false);
+                        submitBtn.html(originalText);
+                    }
+                },
+                error: function(xhr, status, error) {
+                    showToast('Error', 'An error occurred while processing your payment. Please try again.', 'danger');
+                    // Re-enable button on error
+                    submitBtn.removeClass('btn-loading').prop('disabled', false);
+                    submitBtn.html(originalText);
+                }
+            });
+        });
+
+        // Reset payment form and button when modal is closed
+        $('#paymentModal').on('hidden.bs.modal', function () {
+            var submitBtn = $('#submitPayment');
+            var originalText = '<i class="bi bi-credit-card me-2"></i>Process Payment';
+
+            // Reset button to original state
+            submitBtn.removeClass('btn-loading').prop('disabled', false);
+            submitBtn.html(originalText);
+
+            // Reset form
+            $('#paymentForm')[0].reset();
+            $('#paymentAmount').prop('disabled', false);
+            $('#paymentHint').text('Enter the amount you want to pay');
+        });
+
+        // Submit top-up request
+        $('#submitTopup').on('click', function(e) {
+            e.preventDefault();
+            var form = $('#topupForm');
+            var submitBtn = $(this);
+            const tenant_id = '{{ request.tenant.id }}';
+
+            // Check if already processing to prevent double submission
+            if (submitBtn.hasClass('btn-loading') || submitBtn.prop('disabled')) {
+                return;
+            }
+
+            // Validate form
+            if (!form[0].checkValidity()) {
+                form[0].reportValidity();
+                return;
+            }
+
+            // Immediately disable button and show loading state
+            submitBtn.addClass('btn-loading').prop('disabled', true);
+            var originalText = submitBtn.html();
+            submitBtn.html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Submitting...');
+
+            // Prepare the form data
+            var formData = {
+                'loan_id': $(this).data('loan-id'),
+                'topup_amount': $('#topupAmount').val(),
+                'new_tenure_months': $('#newTenure').val(),
+                'topup_purpose': $('#topupPurpose').val(),
+                //'urgency_level': $('#urgencyLevel').val(),
+                'topup_reason': $('#topupReason').val(),
+            };
+
+            // Make AJAX request
+            $.ajax({
+                url: `/${tenant_id}/loans/request-loan-topup/`,
+                type: 'POST',
+                data: formData,
+                headers: {
+                    'X-CSRFToken': $('[name=csrfmiddlewaretoken]').val()
+                },
+                success: function(response) {
+                    if (response.status === 'success') {
+                        showToast('Success', response.message || 'Top-up request submitted successfully!', 'success');
+                        $('#topupModal').modal('hide');
+                        // Reset form
+                        $('#topupForm')[0].reset();
+                        resetTopupPreview();
+                        // Keep button disabled after successful submission
+                        submitBtn.html('<i class="bi bi-check-circle me-2"></i>Request Submitted');
+                        submitBtn.removeClass('btn-success').addClass('btn-outline-success');
+                    } else {
+                        showToast('Error', response.message || 'Failed to submit top-up request', 'danger');
+                        // Re-enable button on error
+                        submitBtn.removeClass('btn-loading').prop('disabled', false);
+                        submitBtn.html(originalText);
+                    }
+                },
+                error: function(xhr, status, error) {
+                    showToast('Error', 'An error occurred while submitting your top-up request. Please try again.', 'danger');
+                    // Re-enable button on error
+                    submitBtn.removeClass('btn-loading').prop('disabled', false);
+                    submitBtn.html(originalText);
+                }
+            });
+        });
+
+        // Reset top-up form and button when modal is closed
+        $('#topupModal').on('hidden.bs.modal', function () {
+            var submitBtn = $('#submitTopup');
+            var originalText = '<i class="bi bi-send me-2"></i>Submit Top-up Request';
+
+            // Reset button to original state
+            submitBtn.removeClass('btn-loading btn-outline-success').addClass('btn-success');
+            submitBtn.prop('disabled', false);
+            submitBtn.html(originalText);
+
+            // Reset form
+            $('#topupForm')[0].reset();
+            resetTopupPreview();
+        });
+    });
+
+    // Calculate top-up preview via server
+    function calculateTopupPreview() {
+        var topupAmount = parseFloat($('#topupAmount').val()) || 0;
+        var newTenure = parseInt($('#newTenure').val()) || 0;
+        const tenant_id = '{{ request.tenant.id }}';
+        const loan_type_id = '{{ loan.loan_type.id }}';
+
+        if (topupAmount > 0 && newTenure > 0) {
+            // Show loading state
+            $('#calculationLoading').show();
+            $('#previewContent').hide();
+
+            // Make AJAX request to server for calculation
+            $.ajax({
+                url: `/${tenant_id}/loans/calculate-details/`,
+                type: 'GET',
+                data: {
+                    'amount': topupAmount,
+                    'tenure': newTenure,
+                    'loan_type_id': loan_type_id
+                },
+                success: function(response) {
+                    if (response.status === 'success' && response.data) {
+                        var data = response.data;
+                        $('#newTotalPrincipal').text('₵' + parseFloat(data.formatted_amount).toFixed(2));
+                        $('#estimatedMonthlyPayment').text('₵' + parseFloat(data.formatted_monthly_installment).toFixed(2));
+                        $('#totalInterest').text('₵' + parseFloat(data.formatted_total_interest).toFixed(2));
+                        $('#disbursementAmount').text('₵' + parseFloat(data.formatted_disbursement_amount).toFixed(2));
+                        $('#totalAmountPayable').text('₵' + parseFloat(data.formatted_total_repayment).toFixed(2));
+                        $('#loanProcessingFee').text('₵' + parseFloat(data.formatted_processing_fee).toFixed(2));
+                    } else {
+                        showToast('Warning', 'Unable to calculate preview. Please check your input values.', 'warning');
+                        resetTopupPreview();
+                    }
+                },
+                error: function(xhr, status, error) {
+                    console.error('Calculation error:', error);
+                    showToast('Error', 'Failed to calculate loan preview. Please try again.', 'danger');
+                    resetTopupPreview();
+                },
+                complete: function() {
+                    // Hide loading state and show content
+                    $('#calculationLoading').hide();
+                    $('#previewContent').show();
+                }
+            });
+        } else {
+            resetTopupPreview();
+        }
+    }
+
+    // Reset top-up preview
+    function resetTopupPreview() {
+        $('#newTotalPrincipal').text('₵0.00');
+        $('#estimatedMonthlyPayment').text('₵0.00');
+        $('#totalInterest').text('₵0.00');
+        $('#calculationLoading').hide();
+        $('#previewContent').show();
+    }
+
+    // Download statement function
+    function downloadStatement() {
+        showToast('Info', 'Statement download will be implemented. This will generate a PDF with loan details and payment history.', 'info');
+    }
+
+    // Toast notification function
+    function showToast(title, message, type) {
+        var toast = $('#notificationToast');
+        // Set toast content
+        toast.find('.toast-title').text(title);
+        toast.find('.toast-body').text(message);
+        toast.find('.toast-time').text('just now');
+
+        // Set toast color based on type
+        toast.removeClass('bg-success bg-danger bg-warning bg-info');
+        switch(type) {
+            case 'success':
+                toast.find('.toast-header i').removeClass().addClass('bi bi-check-circle-fill text-success me-2');
+                break;
+            case 'danger':
+                toast.find('.toast-header i').removeClass().addClass('bi bi-exclamation-circle-fill text-danger me-2');
+                break;
+            case 'warning':
+                toast.find('.toast-header i').removeClass().addClass('bi bi-exclamation-triangle-fill text-warning me-2');
+                break;
+            case 'info':
+                toast.find('.toast-header i').removeClass().addClass('bi bi-info-circle-fill text-info me-2');
+                break;
+            default:
+                toast.find('.toast-header i').removeClass().addClass('bi bi-info-circle-fill text-info me-2');
+        }
+
+        // Show toast
+        var bsToast = new bootstrap.Toast(toast);
+        bsToast.show();
+    }
+
+    function fetchFullAmountPayable(loanId){
+        const tenant_id = '{{ request.tenant.id }}';
+        var paymentAmount = $('#paymentAmount');
+        $.ajax({
+                url: `/${tenant_id}/loans/get-full-amount-payable/`,
+                type: 'GET',
+                data: {'loan_id': loanId},
+                success: function(response) {
+                    if(response.status === 'success'){
+                        if(response.data){
+                            console.log(response.data)
+                            paymentAmount.val(response.data.amount_payable);
+                            return;
+                        }
+                        paymentAmount.val(0);
+                    } else {
+                        showToast('Error', response.message || 'Failed to calculate full amount payable', 'danger');
+                        paymentAmount.val(0); // Default to 0 if there's an error
+                    }
+                },
+                error: function (xhr, status, error) {
+                    console.error('Error:', error);
+                    showToast('Error', 'An error occurred while fetching full amount payable. Please try again.', 'danger');
+                    paymentAmount.val(0); // Default to 0 if there's an error
+                }
+        })
+    }
+</script>
+{% endblock %}

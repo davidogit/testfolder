@@ -1,0 +1,313 @@
+{% extends "member_base.html" %}
+{% block title %}Request Withdrawal{% endblock %}
+{% block extra_head %}
+<meta name="csrf_token" content="{{ csrf_token }}" />
+{% endblock %}
+
+{% block content %}
+<div class="main main-app p-3 p-lg-4">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-lg-7">
+        <div class="card shadow-sm border-0 rounded-4">
+          <div class="card-header bg-primary text-white py-3 rounded-top-4">
+            <h5 class="mb-0">
+              <i class="ri-arrow-down-circle-line me-2"></i> Withdrawal Request
+            </h5>
+          </div>
+          <div class="card-body p-4">
+            
+            <form id="withdrawalForm">
+              {% csrf_token %}
+              
+              <!-- Scheme Selection -->
+              <div class="mb-4">
+                <label for="scheme-type" class="form-label fw-medium">Select Scheme</label>
+                <div class="input-group">
+                  <span class="input-group-text border-end-0">
+                    <i class="ri-bank-line text-primary"></i>
+                  </span>
+                  <select name="scheme_id" id="scheme-type" class="form-select border-start-0 ps-0" required>
+                    <option value="" disabled selected>Choose scheme</option>
+                    {% for scheme in schemes %}
+                    <option value="{{ scheme.id }}">{{ scheme.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <small class="text-muted">Pick the scheme to withdraw from</small>
+              </div>
+              
+              <!-- Balance -->
+              <div class="alert alert-light border rounded-3 mb-4">
+                <div class="d-flex justify-content-between align-items-center">
+                  <span class="fw-medium">Available Balance:</span>
+                  <span id="availableBalance" class="fw-bold text-success">0.00</span>
+                </div>
+                <small class="text-muted">Select a scheme to view available balance</small>
+              </div>
+              
+              <!-- Amount -->
+              <div class="mb-4">
+                <label for="amount" class="form-label fw-medium">Withdrawal Amount (GHS)</label>
+                <div class="input-group">
+                  <span class="input-group-text border-end-0">
+                    <i class="ri-money-cedi-circle-line text-primary"></i>
+                  </span>
+                  <input name="amount" type="number" id="amount" class="form-control border-start-0 ps-0"
+                         placeholder="Enter amount" min="1" step="0.01" required disabled>
+                </div>
+                <div class="progress mt-2" style="height: 6px;">
+                  <div id="amountProgress" class="progress-bar bg-primary" style="width: 0%" role="progressbar"></div>
+                </div>
+                <small class="text-muted">
+                  <span id="amountPercentage">0%</span> of available balance
+                </small>
+              </div>
+              
+              <!-- Terms -->
+              <div class="form-check mb-4">
+                <input class="form-check-input" type="checkbox" id="termsAgreement" required>
+                <label class="form-check-label small" for="termsAgreement">
+                  I agree withdrawals are subject to approval and may take 3-5 business days. 
+                  See <a href="#" class="text-decoration-none">terms and conditions</a>.
+                </label>
+              </div>
+              
+              <!-- Button -->
+              <button type="button" id="withdrawButton" class="btn btn-primary btn-lg w-100">
+                <i class="ri-send-plane-2-line me-2"></i>
+                <span id="buttonText">Submit Withdrawal</span>
+                <span id="loadingSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+              </button>
+              
+              <!-- Info -->
+              <div class="alert alert-info border-0 mt-4">
+                <div class="d-flex">
+                  <i class="ri-information-line fs-5 me-2 mt-1"></i>
+                  <div>
+                    <h6 class="fw-medium mb-1">Before you proceed</h6>
+                    <ul class="small ps-3 mb-0">
+                      <li>Requests processed Mon-Fri, 8AM-5PM</li>
+                      <li>Email confirmation sent after approval</li>
+                      <li>Funds go to your registered bank account</li>
+                      <li>Taxes may apply to certain withdrawals</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </form>
+            
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+<script>
+  // Enhanced balance fetching with error handling
+  $('#scheme-type').on('change', function(){
+    var schemeId = $(this).val();
+    if (!schemeId) return;
+    
+    var staff_id = "{{request.user.member.staff_id}}";
+    var tenant = "{{request.tenant.id}}";
+    var url = `/${tenant}/Payments/get-balance/${schemeId}/${staff_id}/`;
+    
+    // Reset UI
+    $('#amount').val('').prop('disabled', true);
+    $('#amountProgress').css('width', '0%');
+    $('#amountPercentage').text('0%');
+    
+    // Show loading state
+    $('#availableBalance').html('<span class="spinner-border spinner-border-sm" role="status"></span> Loading...');
+    
+    $.ajax({
+      type: 'GET',
+      url: url,
+      timeout: 10000, // 10 second timeout
+      success: function(response) {
+        if (response.status === "success" || response.status === true){
+          const balance = parseFloat(response.balance);
+          $('#availableBalance').html(`<span class="fw-bold text-success">${balance.toFixed(2)}</span>`);
+          
+          if (balance > 0) {
+            $('#amount').prop('disabled', false);
+            $('#amount').attr({
+              'max': balance,
+              'placeholder': `Enter amount (max: GHS ${balance.toFixed(2)})`
+            });
+          } else {
+            $('#availableBalance').addClass('text-danger');
+            showToast("No available balance in this scheme", "warning");
+          }
+        } else {
+          $('#availableBalance').text("0.00").addClass('text-danger');
+          showToast(response.message || "Error fetching balance", "danger");
+        }
+      },
+      error: function(xhr, status, error) {
+        $('#availableBalance').text("0.00").addClass('text-danger');
+        if (status === "timeout") {
+          showToast("Request timeout. Please try again.", "warning");
+        } else {
+          showToast("Error fetching balance information", "danger");
+        }
+        console.error("Balance fetch error:", error);
+      }
+    });
+  });
+  
+  // Update percentage display and progress bar
+  $('#amount').on('input', function() {
+    const amount = parseFloat($(this).val()) || 0;
+    const balance = parseFloat($('#availableBalance').text()) || 0;
+    
+    if (balance > 0) {
+      const percentage = Math.min((amount / balance) * 100, 100);
+      $('#amountProgress').css('width', percentage + '%');
+      $('#amountPercentage').text(percentage.toFixed(1) + '%');
+      
+      // Change color based on percentage
+      if (percentage > 90) {
+        $('#amountProgress').removeClass('bg-primary bg-warning').addClass('bg-danger');
+      } else if (percentage > 70) {
+        $('#amountProgress').removeClass('bg-primary bg-danger').addClass('bg-warning');
+      } else {
+        $('#amountProgress').removeClass('bg-warning bg-danger').addClass('bg-primary');
+      }
+    }
+  });
+  
+  // Form validation before submission
+  function validateWithdrawalForm() {
+    const schemeId = $('#scheme-type').val();
+    const amount = parseFloat($('#amount').val());
+    const balance = parseFloat($('#availableBalance').text());
+    const termsAgreed = $('#termsAgreement').is(':checked');
+    
+    if (!schemeId) {
+      showToast("Please select a scheme", "warning");
+      return false;
+    }
+    
+    if (!amount || amount < 1) {
+      showToast("Please enter a valid amount (minimum GHS 1.00)", "warning");
+      return false;
+    }
+    
+    if (amount > balance) {
+      showToast("Withdrawal amount exceeds available balance", "danger");
+      return false;
+    }
+    
+    if (!termsAgreed) {
+      showToast("Please agree to the terms and conditions", "warning");
+      return false;
+    }
+    
+    return true;
+  }
+  
+  // Handle withdrawal request submission
+  $("#withdrawButton").on('click', function() {
+    if (!validateWithdrawalForm()) return;
+  
+    const schemeId = document.getElementById("scheme-type").value;
+    const amount = document.getElementById("amount").value;
+  
+    // Disable button and show spinner
+    const withdrawButton = document.getElementById("withdrawButton");
+    const buttonText = document.getElementById("buttonText");
+    const loadingSpinner = document.getElementById("loadingSpinner");
+  
+    withdrawButton.disabled = true;
+    buttonText.textContent = "Processing...";
+    loadingSpinner.classList.remove("d-none");
+  
+    fetch("", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": "{{ csrf_token }}",
+      },
+      body: JSON.stringify({
+        scheme_id: schemeId,
+        amount: amount,
+      }),
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.status === "success") {
+          showToast(data.message, "success");
+          // Reset form on success
+          document.getElementById("withdrawalForm").reset();
+          document.getElementById("availableBalance").textContent = "0.00";
+          $('#amountProgress').css('width', '0%');
+          $('#amountPercentage').text('0%');
+          $('#scheme-type').val(''); // Reset scheme selection
+        } else {
+          showToast("Error: " + data.message, "danger");
+        }
+      })
+      .catch((error) => {
+        console.error("Error:", error);
+        showToast("An error occurred while processing the request.", "danger");
+      })
+      .finally(() => {
+        // Re-enable button and hide spinner
+        withdrawButton.disabled = false;
+        buttonText.textContent = "Request Withdrawal";
+        loadingSpinner.classList.add("d-none");
+      });
+  });
+  
+  // Toast notification function
+  function showToast(message, type) {
+    // Check if toast container exists, if not create it
+    let toastContainer = document.querySelector('.toast-container');
+    if (!toastContainer) {
+      toastContainer = document.createElement('div');
+      toastContainer.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+      document.body.appendChild(toastContainer);
+    }
+    
+    // Create toast element
+    const toastEl = document.createElement('div');
+    toastEl.className = `toast align-items-center text-white bg-${type} border-0`;
+    toastEl.setAttribute('role', 'alert');
+    toastEl.setAttribute('aria-live', 'assertive');
+    toastEl.setAttribute('aria-atomic', 'true');
+    
+    // Toast content
+    toastEl.innerHTML = `
+      <div class="d-flex">
+        <div class="toast-body">
+          ${message}
+        </div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+      </div>
+    `;
+    
+    // Add toast to container
+    toastContainer.appendChild(toastEl);
+    
+    // Initialize and show toast
+    const toast = new bootstrap.Toast(toastEl, { delay: 5000 });
+    toast.show();
+    
+    // Remove toast after it's hidden
+    toastEl.addEventListener('hidden.bs.toast', function() {
+      toastEl.remove();
+    });
+  }
+  
+  // Initialize when document is ready
+  $(document).ready(function(){
+    // Any additional initialization code can go here
+    console.log("Withdrawal form initialized");
+  });
+</script>
+{% endblock %}

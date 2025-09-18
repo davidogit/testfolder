@@ -1,0 +1,915 @@
+from datetime import datetime, timedelta
+import json,uuid
+import smtplib
+from typing import Any
+from django.contrib.auth import authenticate, login, logout
+from django.shortcuts import get_object_or_404, render, redirect
+from django.http import JsonResponse
+from django.urls import reverse
+from django.views import View
+from django.contrib.auth.mixins import LoginRequiredMixin
+import requests
+from ProvidentFund.settings import EMAIL_HOST_USER
+from .forms import UserRegistrationForm, MemberForm
+from .generate_otp import generate_unique_code
+from smtplib import SMTPConnectError
+from django.views.generic import TemplateView,UpdateView,CreateView,ListView
+from django.contrib.auth.models import Group
+from .models import Member,SchemeApproval, ExitApproval
+from django.utils.decorators import method_decorator
+from Member.decorators import tenant_required,tenant_login_required
+from Admin.decorators import role_required
+from .forms import CombinedProfileForm
+from MultiScheme.models import InvestmentScheme, TenantEventNotification
+from contributions.models import Contribution, Membership, StaffAPI
+# Importing the user model 
+from django.contrib.auth import get_user_model
+# Importing custom decorators
+from .decorators import unauthenticated_user
+from django.utils import timezone
+from django.core.exceptions import ObjectDoesNotExist
+from django.conf import settings
+from django.views.decorators.http import require_GET
+from django.db.models import Sum,F
+from decimal import Decimal
+from django.db import transaction
+import logging
+from .tasks import notify_user_email_sms,notify_withdrawal_approval,send_otp_code,gen_send_email
+from Payments.models import Transaction
+
+logger = logging.getLogger(__name__)
+
+#Registration View
+def get_register_success_url():
+    return reverse('login')
+
+
+@method_decorator(unauthenticated_user, name='dispatch')
+class MemberRegistrationView(TemplateView):
+    template_name = 'register.html'
+
+    def post(self, request, *args, **kwargs):
+        # tenant = getattr(request, 'tenant', None)
+        user_data = UserRegistrationForm(request.POST)
+        member_data = MemberForm(request.POST)
+
+        if user_data.is_valid() and member_data.is_valid():
+            # Set tenant on both forms
+            # user_data.instance.tenant = tenant
+            # member_data.instance.tenant = tenant
+
+            #  Try a local DB check first
+
+            # If not found locally, try external API
+            # if not staff:
+            #     url = tenant.api_endpoint_member
+            #     try:
+            #         api_response = requests.get(url, timeout=10)
+            #         api_response.raise_for_status()
+            #         data = api_response.json()
+            #
+            #         found_in_api = any(member['staff_number'] == staff_id for member in data)
+            #         if not found_in_api:
+            #             return JsonResponse({
+            #                 'status': 'error',
+            #                 'message': 'No matching staff ID found in uploaded records or external database.'
+            #             })
+            #
+            #     except requests.ConnectionError:
+            #         return JsonResponse({
+            #             'status': 'error',
+            #             'message': 'Unable to reach external server, please try again.'
+            #         })
+            #     except requests.Timeout:
+            #         return JsonResponse({
+            #             'status': 'error',
+            #             'message': 'Request to external server timed out.'
+            #         })
+            #     except requests.RequestException as req_exc:
+            #         return JsonResponse({
+            #             'status': 'error',
+            #             'message': f'External request error: {str(req_exc)}'
+            #         })
+
+            # Proceed with registration
+            try:
+                user_group = Group.objects.get(name='Member')
+            except Group.DoesNotExist:
+                return JsonResponse({
+                    'status': 'error',
+                    'message': 'Unable to register you at this time, please try again later.'
+                })
+
+            with transaction.atomic():
+                try:
+                    # Save User
+                    user = user_data.save(commit=False)
+                    user.set_password(user_data.cleaned_data['password1'])
+                    user.save()
+                    user.groups.add(user_group)
+
+
+
+                    # Save Member
+                    member_data.instance.tenant = user.tenant
+                    member = member_data.save(commit=False)
+                    member.user = user
+                    member.save()
+                except Exception as e:
+                    transaction.set_rollback(True) #Rollback if any error occurred
+                    logger.error(f'Error saving registered user. Rolling back changes now.: {e}')
+                    return JsonResponse({
+                        'status': 'error',
+                        'message': f'Failed to create user.'
+                    })
+
+                return JsonResponse({
+                    'status': 'success',
+                    'redirect_url': get_register_success_url()
+                })
+        else:
+            # Return form validation errors
+            errors = {**user_data.errors, **member_data.errors}
+            return JsonResponse({
+                'status': 'error',
+                'message': 'Form validation failed.',
+                'errors': errors
+            })
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['form1'] = UserRegistrationForm()
+        context['form2'] = MemberForm()
+        return context
+
+
+def get_login_success_url(authenticated_user):
+    user_id = authenticated_user.id
+    url = reverse('verify_otp', kwargs={'user_id':user_id})
+    return url
+
+
+@method_decorator(unauthenticated_user, name='dispatch')
+class MemberLoginView(TemplateView):
+    template_name = 'login.html'
+
+    def post(self,request,*args,**kwargs):
+        email = self.request.POST.get('email')
+        password = self.request.POST.get('password')
+
+        if not email or not password:
+            return JsonResponse({
+                'status':'error',
+                'message':'Missing required fields.'
+            })
+        authenticated_user = authenticate(self.request,email=email,password=password)
+
+        if not authenticated_user:
+            return JsonResponse({
+                'status':'error',
+                'message':'Invalid login details.'
+            })
+        generated_otp = generate_unique_code()
+
+        # send generated OTP via email
+        send_otp_code.delay(authenticated_user.email,generated_otp)
+
+        # Append OTP to session
+        self.request.session['otp_token'] = generated_otp
+        self.request.session['email'] = authenticated_user.email
+
+        return JsonResponse({
+            'status':'success',
+            'redirect_url': get_login_success_url(authenticated_user)
+        })
+
+
+class InvalidLoginDetails(TemplateView):
+    template_name = 'login_error.html'
+
+
+def get_user(user_id, email):
+    return get_object_or_404(get_user_model(),id=user_id,email=email)
+
+
+def get_member_group_success_url(user):
+    tenant = user.tenant
+    member_id = user.member.staff_id
+    url = reverse('member_dashboard', kwargs={
+        'tenant_id':tenant.id,
+        'member_id':member_id
+    })
+    return url
+
+
+def get_staff_success_url(user):
+    tenant = user.tenant
+    url = reverse('finance_page', kwargs={'tenant_id':tenant.id})
+    return url
+
+
+@method_decorator(unauthenticated_user, name='dispatch')
+class VerifyLoginOTPView(TemplateView):
+    template_name = 'verify_otp.html'
+
+    def post(self,request,*args,**kwargs):
+        user_id = self.kwargs.get('user_id')
+        generated_otp = self.request.session.get('otp_token')
+        email = self.request.session.get('email')
+
+        # Get OTP code
+        otp_1 = self.request.POST.get('otp-1', '')
+        otp_2 = self.request.POST.get('otp-2', '')
+        otp_3 = self.request.POST.get('otp-3', '')
+        otp_4 = self.request.POST.get('otp-4', '')
+
+        if not all([otp_1,otp_2,otp_3,otp_4]):
+            return JsonResponse({
+                'status':'error',
+                'message':'Please enter full OTP.'
+            })
+        
+        if not generated_otp:
+            return JsonResponse({
+                'status':'error',
+                'message':'An error occurred.'
+            })
+
+        # convert to integer
+        otp = int(otp_1+otp_2+otp_3+otp_4)
+
+        user = get_user(user_id,email)
+
+        if user and otp==int(generated_otp):
+            # Set the custom authentication backend for the tenant-based login
+            user.backend = 'Member.backends.TenantAwareBackend'
+            # login user
+            login(self.request,user)
+
+            # Redirect user based on groups
+            # Member groups -->
+            if user.groups.filter(name='Member').exists():
+                return JsonResponse({
+                    'status':'success',
+                    'redirect_url': get_member_group_success_url(user)
+                })
+            # Redirect users without a Member group
+            return JsonResponse({
+                'status':'success',
+                'redirect_url': get_staff_success_url(user)
+            })
+        else:
+            return JsonResponse({
+                'status':'error',
+                'message':'Invalid OTP.'
+            })
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user_email = self.request.session.get('email')
+        context['email'] = user_email
+        return context
+    
+
+
+def logoutView(request):
+    logout(request)
+    return redirect('home')
+
+
+
+@method_decorator(unauthenticated_user, name='dispatch')
+class TermsAndConditions(TemplateView):
+    template_name = 'terms_and_conditions.html'
+
+
+
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+class MemberPortal(TemplateView):
+    template_name = 'staff_profile.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        member_id = kwargs.get('member_id')
+        tenant = getattr(request, 'tenant', None)
+        member = getattr(request.user, 'member', None)
+
+        if not member or not tenant:
+            return JsonResponse({
+                'status': 'error',
+                'message': 'Invalid request.'
+            })
+        
+        if member.staff_id != member_id:
+            return redirect('member_dashboard', tenant_id=tenant.id, member_id=member.staff_id)
+        
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # tenant = self.request.tenant
+        member_id = kwargs.get('member_id')
+        member = getattr(self.request.user, 'member', None)
+
+        if not member:
+            return context
+
+        if member.staff_id == member_id:
+            context['staff_member'] = member
+        else:
+            context['staff_member'] = None
+
+        return context
+
+
+
+
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+class EditMemberProfileView(UpdateView):
+    model = Member
+    form_class = CombinedProfileForm
+    template_name = 'edit_member_profile.html'
+    context_object_name = 'member'
+
+    def dispatch(self, request, *args, **kwargs):
+        member_id = kwargs.get('member_id')
+        tenant = getattr(request, 'tenant', None)
+        member = getattr(request.user, 'member', None)
+        
+        if member.staff_id != member_id:
+            return redirect('member_dashboard', tenant_id=tenant.id, member_id=member.staff_id)
+        
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_object(self, queryset=None):
+        member = getattr(self.request.user, 'member', None)
+        return member
+
+
+    def form_valid(self, form):
+        form.save()
+        return redirect('member_profile', tenant_id=self.request.tenant.id, member_id=self.get_object().staff_id)
+
+
+
+# Member Scheme Application View
+
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+class MemberDashboard(TemplateView):
+    template_name = 'member_home_page.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        member_id = kwargs.get('member_id')
+        tenant = getattr(request, 'tenant', None)
+        member = getattr(request.user, 'member', None)
+        
+        if member.staff_id != member_id:
+            return redirect('member_dashboard', tenant_id=tenant.id, member_id=member.staff_id)
+        
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs: Any):
+        context = super().get_context_data(**kwargs)
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+
+        if not tenant or not member:
+            return context
+        staff_id = member.staff_id
+
+        try:
+            staff = get_object_or_404(StaffAPI,tenant=tenant, staff_number=staff_id)
+
+            days_since_joined = (timezone.now().date()-staff.date_joined).days
+
+            active_schemes = staff.investment_scheme.count()
+            #################################################
+            # PENDING SCHEMES
+            ################################################
+            pending_schemes = SchemeApproval.objects.filter(tenant=tenant,staff=staff,approved_by_hr=False).values_list('scheme_id', flat=True)
+
+            schemes = InvestmentScheme.objects.filter(tenant=tenant)
+            pending_scheme = schemes.filter(id__in=pending_schemes)
+
+            #################################################
+        except StaffAPI.DoesNotExist:
+            staff = None
+
+        if tenant and staff:
+            context['staff'] = staff
+            context['active_schemes']=active_schemes
+            context['active_schemes_count']=active_schemes
+            context['pending_schemes'] = pending_scheme
+            context['pending_schemes_count'] = pending_scheme.count()
+            context['days_since_joined']= days_since_joined
+
+        return context
+
+
+
+
+
+# View for Scheme Application
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+class Application(CreateView):
+    model = SchemeApproval
+    fields = []
+    template_name = 'scheme_application.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        member_id = kwargs.get('member_id')
+        tenant = getattr(request, 'tenant', None)
+        member = getattr(request.user, 'member', None)
+        
+        if member.staff_id != member_id:
+            return redirect('member_dashboard', tenant_id=tenant.id, member_id=member.staff_id)
+        
+        return super().dispatch(request, *args, **kwargs)
+    
+    def get_context_data(self, **kwargs: Any):
+        context = super().get_context_data(**kwargs)
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+
+        if not tenant or not member:
+            return context
+        staff_id = member.staff_id
+
+        associated_schemes = None
+
+        # Retrieve staff
+        try:
+            staff = get_object_or_404(StaffAPI, tenant=tenant, staff_number=staff_id)
+
+            # Get staff's schemes both approved and unapproved
+            associated_schemes = staff.investment_scheme.values_list('id', flat=True)
+
+            # associated_schemes = SchemeApproval.objects.filter(tenant=tenant,staff=staff).values_list('scheme_id', flat=True)
+            # unapproved staff schemes: Omit schemes that are pending for a user
+
+            # Get Scheme approvals based on tenant and member
+            pending_schemes_approval = SchemeApproval.objects.filter(tenant=tenant,staff=staff,approved_by_hr=False)
+
+            context['pending_scheme_approvals'] = pending_schemes_approval
+            
+        except StaffAPI.DoesNotExist as e:
+            logger.error(f'Failed to retrieve staff: {staff_id}: {e}')
+            return JsonResponse({'status':'error', 'message':'Failed to retrieve staff. Please contact the administrator.'})
+
+        if tenant:
+            try:
+                schemes = InvestmentScheme.objects.filter(tenant=tenant)
+                filtered_scheme = schemes.exclude(id__in=associated_schemes)
+                context['available_scheme']=filtered_scheme
+                
+            except InvestmentScheme.DoesNotExist:
+                context['available_scheme']=[]
+
+        return context
+    
+    def form_invalid(self, form):
+        # print(f"Form is invalid: {form.errors}")
+        return super().form_invalid(form)
+        
+    def form_valid(self, form):
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+        scheme_id = self.request.POST.get('scheme_id')
+        document = self.request.FILES.get('document')
+
+        if document:
+            # print(f'Document Details: Name:{document.name} size: {document.size}')
+            pass
+
+        if document and document.size > 2 * 1024 * 1024: #file size shouldnt be greater than 2MB
+            return JsonResponse({'status':'error','message':'File size bigger than 2MB'})
+
+        # Get staff using member.staff_id
+        try:
+            staff = get_object_or_404(StaffAPI,tenant=tenant,staff_number=member.staff_id)
+        except StaffAPI.DoesNotExist:
+            # print('Staff does not exist')
+            return self.form_invalid(form)
+        
+        # print(f'{tenant},{member},{staff}')
+        try:
+            scheme = get_object_or_404(InvestmentScheme,tenant=tenant,id=scheme_id)
+        except Exception as e:
+            logger.error(f'Failed to retrieve scheme: {scheme_id}: {e}')
+            return JsonResponse({'status':'error', 'message':'The selected scheme is not available at the moment'})
+
+        # Check for eligibility before submitting application
+
+        eligibility_in_days = scheme.eligibility_criteria_months*30 #convert months to days for calculation
+        eligible_date = timezone.now().date() - timedelta(eligibility_in_days) # returns a date value
+
+        if staff.date_joined<=eligible_date:
+
+            if tenant and member and staff:
+                form.instance.tenant = tenant
+                form.instance.member = member
+                form.instance.staff = staff
+                form.instance.scheme = scheme
+                form.instance.application_date = timezone.now()
+                form.instance.document = document
+
+                # Save form
+                form.save()
+
+                # Send Application successful email to user and application email to Management
+                try:
+                    # Email to user through tasks
+                    subject='Scheme Application Successful'
+                    message=f'Your application to join "{scheme}" is successfully received, you will be notified when your application is approved by management'
+                    recipient = self.request.user.email
+                    gen_send_email.delay(recipient,message,subject)
+
+
+                    # Email to Management through tasks
+                    subject='Scheme Application Received'
+                    message=f'{member.staff_id} has applied to join {scheme}. Review and approve application in due time'
+                    recipient=tenant.email
+                    gen_send_email.delay(recipient,message,subject)
+
+                except smtplib.SMTPException:
+                    email_error_message = 'There was an issue sending you a confirmation email, but your application was submitted successfully and you will be notified when application is approved via email. Thank you'
+                    return JsonResponse({'status':'error', 'message':email_error_message}, status=400)
+
+                # Success prompt to user
+
+                return JsonResponse({'status':'success','message':'Application sent successfully.'}, status=200)
+            else:
+                message = 'Some required fields are missing'
+                return JsonResponse({'status':'error', 'message':message}, status=400)
+        else:
+            message = 'You are not eligible to apply for this scheme at this moment. Try again later'
+            return JsonResponse({'status':'error', 'message':message}, status=400)
+        
+        
+
+    def get_success_url(self):
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+        staff_id = member.staff_id
+        return reverse('member_dashboard', kwargs={'tenant_id':tenant.id, 'member_id':staff_id})
+    
+
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+class ActiveSchemes(ListView):
+    template_name = 'active_schemes.html'
+    model = InvestmentScheme
+
+    def dispatch(self, request, *args, **kwargs):
+        member_id = kwargs.get('member_id')
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+
+        if request.method == 'POST':
+            return self.handle_post(request,*args,**kwargs)
+        
+        
+        if member.staff_id != member_id:
+            return redirect('member_dashboard', tenant_id=tenant.id, member_id=member.staff_id)
+        
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        # Get tenant
+        tenant = self.request.tenant
+        user_id = self.request.user.member.staff_id
+
+        try:
+            staff = StaffAPI.objects.get(tenant=tenant,staff_number=user_id)
+        except ObjectDoesNotExist:
+            staff=None
+
+        # Get queryset
+        if tenant and staff:
+            try:
+                active_schemes = staff.investment_scheme.all()
+                
+                context['active_schemes'] = active_schemes
+            except Exception as e:
+                logger.error(f'Failed to retrieve active schemes: {e}')
+                context['active_schemes'] = []
+        return context
+    
+    # Using dispatch to access post request in listview
+    def handle_post(self,request,*args,**kwargs):
+        tenant = request.tenant
+        scheme_id = self.request.POST.get('scheme_id')
+        member_id = self.request.POST.get('member_id')
+        user = self.request.user.member
+
+        reason_1 = self.request.POST.get('reason1')
+        reason_2 = self.request.POST.get('reason2')
+        reason_3 = self.request.POST.get('reason3')
+        reason_4 = self.request.POST.get('reason4')
+        reason_5 = self.request.POST.get('reason5')
+        reason_6 = self.request.POST.get('other')
+        custom_reason = self.request.POST.get('custom_reason')
+
+        reason_list = [
+            reason_1,
+            reason_2,
+            reason_3,
+            reason_4,
+            reason_5,
+            reason_6
+        ]
+
+        # look for which reason with value
+        reason = ''
+        for r in reason_list:
+            if r:
+                # if user chose 'other' then reason should be custom reason
+                if r == 'other':
+                    reason = custom_reason if custom_reason else ''
+                else:
+                    reason = r
+                break
+
+        try:
+            # Get member and remove selected scheme from their list of schemes
+            member = StaffAPI.objects.get(tenant=tenant,staff_number=member_id)
+            # print(f'member_id: {member_id}')
+
+            # Get scheme object
+            scheme = InvestmentScheme.objects.get(tenant=tenant,id=scheme_id)
+            
+            # Approval Phase of Opt-out by management
+            # ################################
+            # Remove scheme from users schemes
+            if member and scheme and user:
+                # member.investment_scheme.remove(scheme)
+
+                # Check database if user has an application sent already
+                potential_application = ExitApproval.objects.filter(member=user,staff=member,tenant=tenant,scheme=scheme,approved=False).exists()
+
+                # Prevent user from sending more than one exit application
+                if potential_application:
+                    return JsonResponse({'status':'error', 'message':'You already have an application sent. wait for approval'})
+
+
+                # create exit instance for user
+                
+                ExitApproval.objects.create(
+                    tenant = tenant,
+                    member = user,
+                    staff = member,
+                    scheme = scheme,
+                    reason = reason
+                )
+                return JsonResponse({'status':'success','message':'Application received. You will be notified after further review of your application'})
+        except Exception as e:
+            return JsonResponse({'status':'error', 'message': str(e)}, status=400)
+
+
+    
+
+
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+class PendingSchemes(ListView):
+    template_name = 'pending_schemes.html'
+    model = InvestmentScheme
+
+    def dispatch(self, request, *args, **kwargs):
+        member_id = kwargs.get('member_id')
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+        
+        if member.staff_id != member_id:
+            return redirect('member_dashboard', tenant_id=tenant.id, member_id=member.staff_id)
+        
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        # Get tenant
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+        user_id = member.staff_id
+
+        try:
+            staff = StaffAPI.objects.get(tenant=tenant,staff_number=user_id)
+        except ObjectDoesNotExist:
+            staff=None
+
+        # Get queryset
+        if tenant and staff:
+            try:
+                # Get related schemes of user from SchemeApproval
+                related_schemes = SchemeApproval.objects.filter(tenant=tenant,approved_by_hr=False,staff=staff).values_list('scheme_id', flat=True)
+
+                # Filter Schemes based on related schemes
+                pending_schemes = InvestmentScheme.objects.filter(tenant=tenant, id__in=related_schemes)
+                
+                context['pending_schemes'] = pending_schemes
+            except SchemeApproval.DoesNotExist:
+                return None
+        return context
+    
+    # Delete pending scheme
+    def post(self,request,*args,**kwargs):
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+        scheme_id = self.request.POST.get('scheme_id')
+            
+        if scheme_id and tenant and member:
+            scheme_to_delete = SchemeApproval.objects.filter(tenant=tenant,member=member,scheme__id=scheme_id).first()
+            if not scheme_to_delete:
+                return JsonResponse({
+                    'status':'error',
+                    'message':'Failed to delete scheme. Please try again later'
+                })
+
+            scheme_to_delete.delete()
+            return JsonResponse({
+                'status':'success',
+                'message':'scheme application withdrawn successfully'
+            })
+        else:
+            return JsonResponse({
+                'status':'error', 'message':'Error deleting scheme'
+            })
+
+            
+    
+
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+
+class Contributed(ListView):
+    model = Contribution
+    template_name = 'member_contributions.html'
+    paginate_by = 12  
+
+    def dispatch(self, request, *args, **kwargs):
+        member_id = kwargs.get('member_id')
+        tenant = getattr(self.request, 'tenant', None)
+        member = getattr(self.request.user, 'member', None)
+        
+        if member.staff_id != member_id:
+            return redirect('member_dashboard', tenant_id=tenant.id, member_id=member.staff_id)
+        
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset(self):
+        member_id = self.kwargs.get('member_id')
+        selected_year = self.request.GET.get('year', datetime.now().year)
+        tenant = getattr(self.request, 'tenant', None)
+        scheme_id = getattr(self.request, 'scheme_name', None)
+
+        member = StaffAPI.objects.filter(staff_number=member_id, investment_scheme__tenant=tenant).first()
+
+        if not member or not tenant or not scheme_id:
+            return Contribution.objects.none()
+
+        # Filter contributions for the selected year
+        member_contributions = Contribution.objects.filter(
+            member=member,
+            investment_scheme__id=scheme_id,
+            investment_scheme__tenant=tenant,
+            year=selected_year,
+            approved_contribution=True
+        )
+
+        return member_contributions
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        member_id = self.kwargs.get('member_id')
+        selected_year = self.request.GET.get('year', datetime.now().year)
+        tenant = getattr(self.request, 'tenant', None)
+        scheme_id = getattr(self.request, 'scheme_name', None)
+
+        member = StaffAPI.objects.filter(staff_number=member_id, investment_scheme__tenant=tenant).first()
+        if not member or not tenant or not scheme_id:
+            context['contributions'] = []
+            context['total_contributions'] = 0
+            context['yearly_contributions'] = 0
+            context['last_contribution_amount'] = 0
+            context['last_contribution_date'] = None
+            return context
+
+        contributions = self.get_queryset()
+
+        # Calculate Total Contributions (All Time)
+        total_contributions = Contribution.objects.filter(
+            member=member,
+            investment_scheme__tenant=tenant,
+            approved_contribution=True
+        ).aggregate(Sum('total_contribution'))['total_contribution__sum'] or 0.00
+
+        # Calculate Yearly Contributions (For Selected Year)
+        yearly_contributions = contributions.aggregate(Sum('total_contribution'))['total_contribution__sum'] or 0.00
+
+        # Get Last Contribution
+        last_contribution = contributions.order_by('-contribution_date').first()
+        last_contribution_amount = last_contribution.total_contribution if last_contribution else 0.00
+        last_contribution_date = last_contribution.contribution_date if last_contribution else None
+
+        # Prepare context
+        context['contributions'] = contributions
+        context['total_contributions'] = total_contributions
+        context['yearly_contributions'] = yearly_contributions
+        context['last_contribution_amount'] = last_contribution_amount
+        context['last_contribution_date'] = last_contribution_date
+
+        # Populate Year Selection Dropdown
+        years = Contribution.objects.filter(member=member).values_list('year', flat=True).distinct()
+        context['years'] = sorted(set(years), reverse=True)
+        context['selected_year'] = str(selected_year)
+
+        return context
+
+
+
+@method_decorator(tenant_login_required, name="dispatch")
+@method_decorator(tenant_required, name='dispatch')
+@method_decorator(role_required(role=['Member']), name='dispatch')
+class TransactionView(ListView):
+    model = Transaction
+    template_name = 'transaction_history.html'
+    paginate_by = 10 # Ensures pagination works
+    context_object_name = 'transactions'
+
+    def get_queryset(self):
+        tenant = self.request.tenant
+        staff_id = self.kwargs.get('staff_id')
+
+        # Get filter parameters
+        scheme_id = self.request.GET.get('scheme_id')
+        status = self.request.GET.get('status')
+        transaction_type = self.request.GET.get('transaction_type')
+        payment_method = self.request.GET.get('payment_method')
+        date_from = self.request.GET.get('date_from')
+        date_to = self.request.GET.get('date_to')
+        sort_by = self.request.GET.get('sort', '-transaction_date')
+
+        # Get staff object
+        staff = get_object_or_404(StaffAPI, tenant=tenant, staff_number=staff_id)
+
+        # Query Transactions (includes WithdrawalRequest transactions)
+        transactions = Transaction.objects.filter(staff=staff, tenant=tenant)
+
+        # Apply filters
+        if scheme_id:
+            transactions = transactions.filter(scheme__id=scheme_id)
+        if status:
+            transactions = transactions.filter(status=status)
+        if transaction_type:
+            transactions = transactions.filter(transaction_type=transaction_type)
+        if payment_method:
+            transactions = transactions.filter(payment_method=payment_method)
+        if date_from:
+            transactions = transactions.filter(transaction_date__gte=date_from)
+        if date_to:
+            transactions = transactions.filter(transaction_date__lte=date_to)
+
+        # Sorting
+        transactions = transactions.order_by(sort_by)
+        return transactions
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        tenant = self.request.tenant
+        staff_id = self.kwargs.get('staff_id')
+
+        try:
+            staff = get_object_or_404(StaffAPI, tenant=tenant, staff_number=staff_id)
+            context['schemes'] = staff.investment_scheme.all()
+        except StaffAPI.DoesNotExist:
+            context['error'] = 'No transaction data available for this user'
+
+        return context
+
+
+class ListMembersView(View):
+    template_name = 'list_members.html'
+
+    def get(self, request, tenant_id):
+        tenant = request.tenant
+        members = StaffAPI.objects.filter(tenant=tenant)
+        context = {
+            'members': members,
+            'tenant': tenant
+        }
+        return render(request, self.template_name, context)
+

@@ -1,0 +1,326 @@
+{% extends "member_base.html" %}
+{% block title %}Payment Status - {{ payment.reference }}{% endblock %}
+{% block content %}
+<div class="main main-app p-3 p-lg-4">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-lg-8">
+        <!-- Page Header -->
+        <div class="d-flex align-items-center justify-content-between mb-4">
+          <div>
+            <h4 class="fw-bold mb-1">Payment Status</h4>
+            <p class="text-muted mb-0">Transaction Reference: {{ payment.reference }}</p>
+          </div>
+          <a href="{% url 'transaction_history' tenant_id=request.tenant.id staff_id=request.user.member.staff_id %}" 
+             class="btn btn-outline-primary btn-sm">
+            <i class="ri-arrow-left-line me-1"></i> Back to History
+          </a>
+        </div>
+
+        <!-- Payment Status Card -->
+        <div class="card shadow-sm border-0 rounded-3 mb-4">
+          <div class="card-header p-4 border-bottom">
+            <div class="d-flex align-items-center justify-content-between">
+              <div class="d-flex align-items-center">
+                <div class="icon-circle {% if payment.status == 'PAYMENT_SUCCESS' %}bg-success-subtle text-success{% elif payment.status == 'PAYMENT_FAILED' %}bg-danger-subtle text-danger{% else %}bg-warning-subtle text-warning{% endif %} me-3">
+                  <i class="{% if payment.status == 'PAYMENT_SUCCESS' %}ri-checkbox-circle-line{% elif payment.status == 'PAYMENT_FAILED' %}ri-close-circle-line{% else %}ri-time-line{% endif %} fs-4"></i>
+                </div>
+                <div>
+                  <h5 class="card-title mb-0 fw-bold">
+                    {% if payment.status == 'PAYMENT_SUCCESS' %}
+                      Payment Successful
+                    {% elif payment.status == 'PAYMENT_FAILED' %}
+                      Payment Failed
+                    {% elif payment.status == 'PAYMENT_PROCESSING' %}
+                      Processing Payment
+                    {% else %}
+                      Payment Pending
+                    {% endif %}
+                  </h5>
+                  <p class="text-muted mb-0 small">Updated: {{ payment.updated_at|date:"M j, Y, g:i a" }}</p>
+                </div>
+              </div>
+              <span class="badge {% if payment.status == 'PAYMENT_SUCCESS' %}bg-success{% elif payment.status == 'PAYMENT_FAILED' %}bg-danger{% else %}bg-warning{% endif %}">
+                {{ payment.get_status_display }}
+              </span>
+            </div>
+          </div>
+          
+          <div class="card-body p-4">
+            <!-- Transaction Details -->
+            <div class="row mb-4">
+              <div class="col-md-6">
+                <div class="mb-3">
+                  <label class="form-label fw-medium text-muted">Reference Number</label>
+                  <p class="mb-0 fw-bold">{{ payment.reference }}</p>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-medium text-muted">Amount</label>
+                  <p class="mb-0 fw-bold text-success">GHS {{ payment.amount }}</p>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-medium text-muted">Payment Type</label>
+                  <p class="mb-0">{{ payment.get_payment_type_display }}</p>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="mb-3">
+                  <label class="form-label fw-medium text-muted">Created</label>
+                  <p class="mb-0">{{ payment.created_at|date:"M j, Y, g:i a" }}</p>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-medium text-muted">Completed</label>
+                  <p class="mb-0">
+                    {% if payment.completed_at %}
+                      {{ payment.completed_at|date:"M j, Y, g:i a" }}
+                    {% else %}
+                      <span class="text-muted">-</span>
+                    {% endif %}
+                  </p>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-medium text-muted">Email</label>
+                  <p class="mb-0">{{ payment.email }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Related Information Based on Payment Type -->
+            {% if payment.payment_type == 'MEMBER_DEPOSIT' and payment.staff %}
+            <div class="alert alert-info border-0 mb-4">
+              <h6 class="fw-medium mb-2"><i class="ri-information-line me-2"></i>Member Deposit</h6>
+              <p class="mb-0 small">
+                Deposit to {{ payment.staff.first_name }} {{ payment.staff.last_name }}'s account
+                {% if payment.scheme %}in {{ payment.scheme.name }}{% endif %}
+              </p>
+            </div>
+            {% endif %}
+
+            {% if payment.payment_type == 'SUPPLIER_PAYMENT' and payment.supplier %}
+            <div class="alert alert-info border-0 mb-4">
+              <h6 class="fw-medium mb-2"><i class="ri-information-line me-2"></i>Supplier Payment</h6>
+              <p class="mb-0 small">
+                Payment to {{ payment.supplier.name }}
+                {% if payment.supplier.account_number %}(Account: {{ payment.supplier.account_number }}){% endif %}
+              </p>
+            </div>
+            {% endif %}
+
+            {% if payment.payment_type == 'MEMBER_WITHDRAWAL' and payment.withdrawal_request %}
+            <div class="alert alert-info border-0 mb-4">
+              <h6 class="fw-medium mb-2"><i class="ri-information-line me-2"></i>Withdrawal Request</h6>
+              <p class="mb-0 small">
+                Withdrawal by {{ payment.withdrawal_request.staff.first_name }} 
+                {{ payment.withdrawal_request.staff.last_name }}
+                {% if payment.withdrawal_request.scheme %}from {{ payment.withdrawal_request.scheme.name }}{% endif %}
+              </p>
+            </div>
+            {% endif %}
+
+            <!-- Paystack Reference -->
+            {% if payment.paystack_reference %}
+            <div class="alert alert-light border-0 mb-4">
+              <h6 class="fw-medium mb-2"><i class="ri-bank-card-line me-2"></i>Paystack Reference</h6>
+              <p class="mb-0 font-monospace small">{{ payment.paystack_reference }}</p>
+            </div>
+            {% endif %}
+
+            <!-- Action Buttons -->
+            <div class="d-flex gap-2">
+              {% if payment.status == 'PAYMENT_PROCESSING' %}
+              <button onclick="verifyPayment('{{ payment.reference }}')" class="btn btn-outline-primary">
+                <i class="ri-refresh-line me-2"></i>Refresh Status
+              </button>
+              {% endif %}
+              
+              {% if payment.status == 'PAYMENT_SUCCESS' %}
+              <button onclick="downloadReceipt('{{ payment.reference }}')" class="btn btn-outline-success">
+                <i class="ri-download-line me-2"></i>Download Receipt
+              </button>
+              {% endif %}
+              
+              <a href="{% url 'transaction_history' tenant_id=request.tenant.id staff_id=request.user.member.staff_id %}" 
+                 class="btn btn-outline-secondary">
+                <i class="ri-history-line me-2"></i>View All Transactions
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timeline -->
+        <div class="card shadow-sm border-0 rounded-3">
+          <div class="card-header p-4 border-bottom">
+            <h5 class="card-title mb-0 fw-bold"><i class="ri-time-line me-2"></i>Payment Timeline</h5>
+          </div>
+          <div class="card-body p-4">
+            <div class="timeline">
+              <div class="timeline-item {% if payment.created_at %}completed{% endif %}">
+                <div class="timeline-marker"></div>
+                <div class="timeline-content">
+                  <h6 class="fw-medium">Payment Initiated</h6>
+                  <p class="text-muted small mb-0">
+                    {% if payment.created_at %}
+                      {{ payment.created_at|date:"M j, Y, g:i a" }}
+                    {% else %}
+                      Pending
+                    {% endif %}
+                  </p>
+                </div>
+              </div>
+
+              <div class="timeline-item {% if payment.paystack_reference %}completed{% endif %}">
+                <div class="timeline-marker"></div>
+                <div class="timeline-content">
+                  <h6 class="fw-medium">Payment Gateway Processing</h6>
+                  <p class="text-muted small mb-0">
+                    {% if payment.paystack_reference %}
+                      Processed by Paystack
+                    {% else %}
+                      Awaiting gateway processing
+                    {% endif %}
+                  </p>
+                </div>
+              </div>
+
+              <div class="timeline-item {% if payment.status == 'PAYMENT_SUCCESS' or payment.status == 'PAYMENT_FAILED' %}completed{% endif %}">
+                <div class="timeline-marker"></div>
+                <div class="timeline-content">
+                  <h6 class="fw-medium">Payment Verification</h6>
+                  <p class="text-muted small mb-0">
+                    {% if payment.status == 'PAYMENT_SUCCESS' %}
+                      Verified and completed
+                    {% elif payment.status == 'PAYMENT_FAILED' %}
+                      Verification failed
+                    {% else %}
+                      Awaiting verification
+                    {% endif %}
+                  </p>
+                </div>
+              </div>
+
+              <div class="timeline-item {% if payment.completed_at %}completed{% endif %}">
+                <div class="timeline-marker"></div>
+                <div class="timeline-content">
+                  <h6 class="fw-medium">Completion</h6>
+                  <p class="text-muted small mb-0">
+                    {% if payment.completed_at %}
+                      Completed on {{ payment.completed_at|date:"M j, Y, g:i a" }}
+                    {% else %}
+                      Pending completion
+                    {% endif %}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.timeline {
+  position: relative;
+  padding-left: 2rem;
+}
+
+.timeline-item {
+  position: relative;
+  padding-bottom: 2rem;
+  border-left: 2px solid #dee2e6;
+}
+
+.timeline-item.completed {
+  border-left-color: #0d6efd;
+}
+
+.timeline-marker {
+  position: absolute;
+  left: -0.7rem;
+  top: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: #dee2e6;
+  border: 3px solid white;
+}
+
+.timeline-item.completed .timeline-marker {
+  background: #0d6efd;
+}
+
+.timeline-content {
+  margin-left: 1.5rem;
+}
+
+.icon-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bg-success-subtle { background-color: rgba(25, 135, 84, 0.1); }
+.bg-danger-subtle { background-color: rgba(220, 53, 69, 0.1); }
+.bg-warning-subtle { background-color: rgba(255, 193, 7, 0.1); }
+</style>
+
+<script>
+function verifyPayment(reference) {
+  const btn = event.target;
+  const originalText = btn.innerHTML;
+  
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Verifying...';
+  btn.disabled = true;
+  
+  fetch(`/Payments/verify/${reference}/`, {
+    method: 'GET',
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest'
+    }
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.status === 'success') {
+      showToast('Payment status updated successfully', 'success');
+      // Reload page to show updated status
+      setTimeout(() => location.reload(), 1500);
+    } else {
+      showToast(data.message || 'Verification failed', 'danger');
+    }
+  })
+  .catch(error => {
+    showToast('Error verifying payment', 'danger');
+    console.error('Verification error:', error);
+  })
+  .finally(() => {
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+  });
+}
+
+function downloadReceipt(reference) {
+  // Implement receipt download functionality
+  showToast('Receipt download started', 'success');
+  // You can implement actual PDF generation here
+}
+
+function showToast(message, type) {
+  // Your existing toast function
+  const toast = document.createElement('div');
+  toast.className = `toast align-items-center text-white bg-${type} border-0`;
+  toast.innerHTML = `
+    <div class="d-flex">
+      <div class="toast-body">${message}</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  `;
+  
+  document.querySelector('.toast-container')?.appendChild(toast);
+  new bootstrap.Toast(toast).show();
+}
+</script>
+{% endblock %}

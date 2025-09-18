@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Payment Confirmation</title>
+</head>
+<body>
+    <h2>Payment Confirmation</h2>
+    <p>Dear {{ recipient_name }},</p>
+    <p>Your payment of GHS {{ amount }} has been processed successfully.</p>
+    <p><strong>Transaction Details:</strong></p>
+    <ul>
+        <li>Reference: {{ reference }}</li>
+        <li>Amount: GHS {{ amount }}</li>
+        <li>Date: {{ date|date:"F j, Y, g:i A" }}</li>
+    </ul>
+    <p>Thank you for your business!</p>
+</body>
+</html>

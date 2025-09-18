@@ -1,0 +1,643 @@
+{% extends 'dashboard/base.html' %}
+
+{% block title %}
+<title>Payment Request Processing</title>
+{% endblock %}
+
+{% block header %}
+<h5 class="fw-bold"><i class="bi bi-credit-card me-2"></i>Payment Request Processing</h5>
+{% endblock %}
+
+{% block content %}
+<div class="main main-app p-3 p-lg-4">
+    <div class="container-fluid">
+        <!-- Payment Options Card -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-4">
+                        <h6 class="fw-bold mb-2">Payment Details</h6>
+                        <p class="text-muted small mb-0">Select payment method and requests to process</p>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="mode_of_payment" class="form-label fw-medium mb-1">Payment Method</label>
+                        <select class="form-select" id="mode_of_payment">
+                            <option value="">-- Select payment method --</option>
+                            {% for value, choice in mode_of_payment %}
+                            <option value="{{ value }}">{{ choice }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3 bank-select-container">
+                        <label for="bank" class="form-label fw-medium mb-1">Bank Account</label>
+                        <select class="form-select" id="bank" disabled>
+                            <option value="">-- Select bank --</option>
+                            {% for bank in banks %}
+                            <option value="{{ bank.id }}">{{ bank }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <div class="d-flex justify-content-md-end align-items-end h-100">
+                            <button type="button" class="btn btn-success" id="approve" disabled>
+                                <i class="bi bi-credit-card me-1"></i> Process Payments
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Payment Requests Table Card -->
+        <div class="card shadow-sm">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold">Pending Payment Requests</h6>
+                <!-- Added filter controls for payee type and payment purpose -->
+                <div class="d-flex align-items-center gap-3">
+                    <div class="filter-group d-flex align-items-center gap-2">
+                        <label for="payeeTypeFilter" class="form-label mb-0 small fw-medium">Payee Type:</label>
+                        <select class="form-select form-select-sm" id="payeeTypeFilter" style="width: auto;">
+                            <option value="">All Types</option>
+                            <option value="STAFF">Staff</option>
+                            <option value="SUPPLIER">Supplier</option>
+                        </select>
+                    </div>
+                    <div class="filter-group d-flex align-items-center gap-2">
+                        <label for="paymentPurposeFilter" class="form-label mb-0 small fw-medium">Payment For:</label>
+                        <select class="form-select form-select-sm" id="paymentPurposeFilter" style="width: auto;">
+                            <option value="">All Purposes</option>
+                            <option value="LOAN">Loan</option>
+                            <option value="WITHDRAWAL">Withdrawal</option>
+                            <option value="GOODS">Goods</option>
+                        </select>
+                    </div>
+                    <span class="badge bg-primary rounded-pill request-count">
+                        {{ payment_requests|length }} {{ payment_requests|length|pluralize:"request,requests" }}
+                    </span>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <!-- Added loading overlay for filter requests -->
+                <div id="tableLoadingOverlay" class="position-relative">
+                    <div class="loading-spinner position-absolute top-50 start-50 translate-middle d-none">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0" id="requests_table">
+                            <thead>
+                                <tr>
+                                    <th width="5%">
+                                        <div class="form-check ms-2">
+                                            <input class="form-check-input" type="checkbox" id="selectAll">
+                                            <label class="form-check-label" for="selectAll">
+                                                <span class="d-none">Select All</span>
+                                            </label>
+                                        </div>
+                                    </th>
+                                    <th width="10%">Request ID</th>
+                                    <th width="15%">Payee</th>
+                                    <th width="12%">Type</th>
+                                    <th width="12%">Payment For</th>
+                                    <th width="15%">Amount</th>
+                                    <th width="15%">Request Date</th>
+                                    <th width="16%">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if payment_requests %}
+                                    {% for request in payment_requests %}
+                                    <tr>
+                                        <td>
+                                            <div class="form-check ms-2">
+                                                <label for="request_{{ request.id }}"></label>
+                                                <input class="form-check-input request-checkbox" type="checkbox" name="request_id" id="request_{{ request.id }}" value="{{ request.id }}">
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-primary-soft text-primary">#{{ request.id }}</span>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <div class="avatar-circle text-primary me-2">
+                                                    {% if request.payee_type == 'STAFF' %}
+                                                        <i class="bi bi-person"></i>
+                                                    {% else %}
+                                                        <i class="bi bi-building"></i>
+                                                    {% endif %}
+                                                </div>
+                                                <div>
+                                                    {% if request.payee_type == 'STAFF' and request.staff %}
+                                                        {{ request.staff.name }}
+                                                    {% elif request.payee_type == 'SUPPLIER' and request.supplier %}
+                                                        {{ request.supplier.name }}
+                                                    {% else %}
+                                                        N/A
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge {% if request.payee_type == 'STAFF' %}bg-info-soft text-info{% else %}bg-warning-soft text-warning{% endif %}">
+                                                {{ request.payee_type }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-secondary-soft text-secondary">
+                                                {{ request.payment_for }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="fw-medium">{{ request.amount|floatformat:2 }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="text-muted">{{ request.request_date|date:"M d, Y" }}</span>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <div class="avatar-circle bg-warning-soft text-warning me-2">
+                                                    <i class="bi bi-clock"></i>
+                                                </div>
+                                                <span class="small">{{ request.get_status_display }}</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr>
+                                        <td colspan="8" class="text-center py-5">
+                                            <div class="py-5">
+                                                <i class="bi bi-inbox fs-1 text-muted"></i>
+                                                <p class="mt-2">No pending payment requests available</p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Table Footer -->
+            <div class="card-footer border-top">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="text-muted small">
+                        <span id="selectedRequestsInfo">No requests selected</span>
+                    </div>
+                    <button type="button" class="btn btn-success" id="mobileApproveBtn" disabled>
+                        <i class="bi bi-credit-card me-1"></i> Process Payments
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* General Styles */
+    body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    }
+
+    /* Card Styles */
+    .card {
+        border: none;
+        border-radius: 0.75rem;
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        transition: box-shadow 0.2s ease-in-out;
+    }
+
+    .card:hover {
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+    }
+
+    /* Table Styles */
+    .table {
+        margin-bottom: 0;
+    }
+
+    .table th {
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.5px;
+    }
+
+    .table td {
+        vertical-align: middle;
+        padding: 0.75rem 0.5rem;
+    }
+
+    .table-hover tbody tr {
+        transition: background-color 0.15s ease-in-out;
+    }
+
+    .table-hover tbody tr:hover {
+        background-color: rgba(0, 0, 0, 0.02);
+    }
+
+    /* Badge Styles */
+    .badge {
+        font-weight: 500;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
+    }
+
+    .bg-success-soft {
+        background-color: rgba(25, 135, 84, 0.15);
+    }
+
+    .bg-warning-soft {
+        background-color: rgba(255, 193, 7, 0.15);
+    }
+
+    .bg-primary-soft {
+        background-color: rgba(13, 110, 253, 0.15);
+    }
+
+    .bg-info-soft {
+        background-color: rgba(13, 202, 240, 0.15);
+    }
+
+    .bg-secondary-soft {
+        background-color: rgba(108, 117, 125, 0.15);
+    }
+
+    /* Avatar Circle */
+    .avatar-circle {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        background-color: rgba(13, 110, 253, 0.1);
+    }
+
+    /* Button Styles */
+    .btn {
+        border-radius: 0.5rem;
+        padding: 0.5rem 1rem;
+        font-weight: 500;
+    }
+
+    /* Request count badge */
+    .request-count {
+        font-size: 0.875rem;
+        padding: 0.5rem 0.75rem;
+    }
+
+    /* Highlight selected rows */
+    tr.selected {
+        background-color: rgba(13, 110, 253, 0.05) !important;
+    }
+
+    /* Bank select animation */
+    .bank-select-container {
+        transition: opacity 0.3s ease-in-out;
+    }
+
+    /* Mobile approve button - only show on small screens */
+    #mobileApproveBtn {
+        display: none;
+    }
+
+    /* Filter group styles */
+    .filter-group {
+        white-space: nowrap;
+    }
+
+    .filter-group .form-select {
+        min-width: 120px;
+    }
+
+    /* Loading overlay styles */
+    #tableLoadingOverlay {
+        min-height: 200px;
+    }
+
+    .loading-spinner {
+        z-index: 10;
+    }
+
+    .table-loading {
+        opacity: 0.6;
+        pointer-events: none;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 767.98px) {
+        #approve {
+            display: none;
+        }
+
+        #mobileApproveBtn {
+            display: block;
+        }
+
+        .table th, .table td {
+            padding: 0.5rem;
+        }
+
+        .badge {
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem;
+        }
+    }
+</style>
+
+<script>
+    $(document).ready(function(){
+        // Initialize toastr options
+        toastr.options = {
+            closeButton: true,
+            progressBar: true,
+            positionClass: "toast-bottom-right",
+            timeOut: 5000,
+            extendedTimeOut: 1000,
+            preventDuplicates: true
+        };
+
+        function filterRequests() {
+            const payeeType = $('#payeeTypeFilter').val();
+            const paymentPurpose = $('#paymentPurposeFilter').val();
+
+            // Show loading state
+            $('.loading-spinner').removeClass('d-none');
+            $('#requests_table').addClass('table-loading');
+
+            $.ajax({
+                url: window.location.pathname,
+                method: 'GET',
+                data: {
+                    payee_type: payeeType,
+                    payment_purpose: paymentPurpose,
+                    ajax: 'true'
+                },
+                success: function(response) {
+                    if (response.html) {
+                        // Update table body with filtered results
+                        $('#requests_table tbody').html(response.html);
+
+                        // Update request count
+                        $('.request-count').html(`${response.count} ${response.count === 1 ? 'request' : 'requests'}`);
+
+                        // Reset selections
+                        $('#selectAll').prop('checked', false);
+                        updateSelectedRequestsInfo();
+
+                        // Show success toast
+                        if (payeeType || paymentPurpose) {
+                            toastr.info(`Filtered to ${response.count} request${response.count !== 1 ? 's' : ''}`, 'Filter Applied');
+                        }
+                    }
+                },
+                error: function(xhr, status, error) {
+                    console.error('Filter error:', error);
+                    toastr.error('Failed to apply filters', 'Filter Error');
+                },
+                complete: function() {
+                    // Hide loading state
+                    $('.loading-spinner').addClass('d-none');
+                    $('#requests_table').removeClass('table-loading');
+                }
+            });
+        }
+
+        // Handle filter changes
+        $('#payeeTypeFilter, #paymentPurposeFilter').on('change', function() {
+            filterRequests();
+        });
+
+        // Function to update selected requests info
+        function updateSelectedRequestsInfo() {
+            const selectedRequests = $('.request-checkbox:checked');
+            const selectedCount = selectedRequests.length;
+
+            if (selectedCount > 0) {
+                let totalAmount = 0;
+                selectedRequests.each(function() {
+                    const row = $(this).closest('tr');
+                    const amountText = row.find('td:nth-child(6)').text().trim();
+                    const amount = parseFloat(amountText.replace(/[^\d.-]/g, ''));
+                    if (!isNaN(amount)) {
+                        totalAmount += amount;
+                    }
+                });
+
+                $('#selectedRequestsInfo').html(`Selected: <strong>${selectedCount} request${selectedCount > 1 ? 's' : ''}</strong> - Total: <strong>${totalAmount.toFixed(2)}</strong>`);
+
+                // Check if payment method is selected
+                const paymentMethod = $('#mode_of_payment').val();
+                const bankSelected = $('#bank').val() || !$('#bank').prop('disabled');
+
+                if (paymentMethod) {
+                    if (paymentMethod === 'Bank Transfer' && !bankSelected) {
+                        $('#approve, #mobileApproveBtn').prop('disabled', true);
+                    } else {
+                        $('#approve, #mobileApproveBtn').prop('disabled', false);
+                    }
+                } else {
+                    $('#approve, #mobileApproveBtn').prop('disabled', true);
+                }
+            } else {
+                $('#selectedRequestsInfo').text('No requests selected');
+                $('#approve, #mobileApproveBtn').prop('disabled', true);
+            }
+        }
+
+        // Handle payment mode change
+        $('#mode_of_payment').on('change', function() {
+            const modeOfPayment = $(this).val();
+
+            if (modeOfPayment === 'Bank Transfer') {
+                $('.bank-select-container').removeClass('opacity-50');
+                $('#bank').prop('disabled', false);
+            } else {
+                $('.bank-select-container').addClass('opacity-50');
+                $('#bank').prop('disabled', true);
+            }
+
+            updateSelectedRequestsInfo();
+        });
+
+        // Handle bank selection change
+        $('#bank').on('change', function() {
+            updateSelectedRequestsInfo();
+        });
+
+        // Handle select all checkbox
+        $('#selectAll').change(function() {
+            const isChecked = $(this).is(':checked');
+            $('.request-checkbox').prop('checked', isChecked);
+
+            // Update row highlighting
+            if (isChecked) {
+                $('.request-checkbox').closest('tr').addClass('selected');
+            } else {
+                $('.request-checkbox').closest('tr').removeClass('selected');
+            }
+
+            updateSelectedRequestsInfo();
+        });
+
+        // Handle individual request selection
+        $(document).on('change', '.request-checkbox', function() {
+            // Update row highlighting
+            if ($(this).is(':checked')) {
+                $(this).closest('tr').addClass('selected');
+            } else {
+                $(this).closest('tr').removeClass('selected');
+            }
+
+            // Update select all checkbox
+            const totalCheckboxes = $('.request-checkbox').length;
+            const checkedCheckboxes = $('.request-checkbox:checked').length;
+
+            if (checkedCheckboxes === totalCheckboxes && totalCheckboxes > 0) {
+                $('#selectAll').prop('checked', true);
+            } else {
+                $('#selectAll').prop('checked', false);
+            }
+
+            updateSelectedRequestsInfo();
+        });
+
+        // Initialize selected requests info
+        updateSelectedRequestsInfo();
+
+        // Process payment button click handler
+        $('#approve, #mobileApproveBtn').click(function(){
+            const paymentMode = $('#mode_of_payment').val();
+            const selectedRequestIds = $('.request-checkbox:checked').map(function() {
+                return $(this).val();
+            }).get();
+            const bankId = $('#bank').val();
+
+            // Validate selections
+            if (selectedRequestIds.length === 0) {
+                toastr.warning('Please select at least one payment request to process', 'No Selection');
+                return;
+            }
+
+            if (!paymentMode) {
+                toastr.warning('Please select a payment method', 'Missing Information');
+                return;
+            }
+
+            if (paymentMode === 'Bank Transfer' && !bankId) {
+                toastr.warning('Please select a bank account for the transfer', 'Missing Information');
+                return;
+            }
+
+            // Calculate total amount for confirmation
+            let totalAmount = 0;
+            $('.request-checkbox:checked').each(function() {
+                const row = $(this).closest('tr');
+                const amountText = row.find('td:nth-child(6)').text().trim();
+                const amount = parseFloat(amountText.replace(/[^\d.-]/g, ''));
+                if (!isNaN(amount)) {
+                    totalAmount += amount;
+                }
+            });
+
+            // Confirm with SweetAlert
+            Swal.fire({
+                title: 'Process Payments',
+                html: `Are you sure you want to process ${selectedRequestIds.length} payment request${selectedRequestIds.length > 1 ? 's' : ''}?<br><br>
+                       <strong>Payment Method:</strong> ${paymentMode}<br>
+                       ${paymentMode === 'Bank Transfer' ? `<strong>Bank:</strong> ${$('#bank option:selected').text()}<br>` : ''}
+                       <strong>Total Amount:</strong> ${totalAmount.toFixed(2)}<br>
+                       <strong>Requests:</strong> ${selectedRequestIds.length}`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#198754',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, process payments!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    // Show processing state
+                    const button = $(this);
+                    button.html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Processing...');
+                    button.prop('disabled', true);
+                    $('#approve, #mobileApproveBtn').prop('disabled', true);
+
+                    $.ajax({
+                        url: '',
+                        method: 'POST',
+                        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+                        data: {
+                            request_ids: selectedRequestIds,
+                            payment_mode: paymentMode,
+                            bank_id: bankId
+                        },
+                        success: function(response){
+                            if (response.status === 'success'){
+                                // Show success message with details
+                                const processedCount = response.processed_count || selectedRequestIds.length;
+                                const failedCount = response.failed_count || 0;
+
+                                let message = `Successfully processed ${processedCount} payment request${processedCount > 1 ? 's' : ''}`;
+                                if (failedCount > 0) {
+                                    message += `\n${failedCount} request${failedCount > 1 ? 's' : ''} failed to process`;
+                                }
+
+                                Swal.fire({
+                                    title: 'Payments Processed!',
+                                    text: message,
+                                    icon: processedCount > 0 ? 'success' : 'warning',
+                                    confirmButtonColor: '#198754'
+                                }).then(() => {
+                                    // Show success toast
+                                    toastr.success(`${processedCount} payment${processedCount > 1 ? 's' : ''} processed successfully`, 'Payment Complete');
+
+                                    // Reload the page
+                                    window.location.reload();
+                                });
+                            } else {
+                                // Show error message
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: response.message || 'An error occurred while processing payments',
+                                    icon: 'error',
+                                    confirmButtonColor: '#dc3545'
+                                });
+
+                                // Show error toast
+                                toastr.error(response.message || 'Payment processing failed', 'Error');
+
+                                // Reset button state
+                                button.html('<i class="bi bi-credit-card me-1"></i> Process Payments');
+                                updateSelectedRequestsInfo();
+                            }
+                        },
+                        error: function(xhr, status, error){
+                            // Show error message
+                            const errorMessage = xhr.responseJSON?.message || 'Failed to process payments';
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: errorMessage,
+                                icon: 'error',
+                                confirmButtonColor: '#dc3545'
+                            });
+
+                            // Show error toast
+                            toastr.error(errorMessage, 'Payment Failed');
+
+                            // Reset button state
+                            button.html('<i class="bi bi-credit-card me-1"></i> Process Payments');
+                            updateSelectedRequestsInfo();
+
+                            console.error('Payment processing error:', error);
+                        }
+                    });
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

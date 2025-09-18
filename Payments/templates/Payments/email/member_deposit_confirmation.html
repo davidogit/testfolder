@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Deposit Confirmation</title>
+</head>
+<body>
+    <h2>Deposit Confirmation</h2>
+    <p>Dear {{ recipient_name }},</p>
+    <p>Your deposit of GHS {{ amount }} to {{ scheme.name }} has been confirmed.</p>
+    <p><strong>Transaction Details:</strong></p>
+    <ul>
+        <li>Reference: {{ reference }}</li>
+        <li>Amount: GHS {{ amount }}</li>
+        <li>Date: {{ date|date:"F j, Y, g:i A" }}</li>
+        <li>Scheme: {{ scheme.name }}</li>
+    </ul>
+    <p>Thank you for your contribution!</p>
+</body>
+</html>

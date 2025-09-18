@@ -1,0 +1,34 @@
+PAYMENT CONFIRMATION
+====================
+
+Dear {% if recipient_name %}{{ recipient_name }}{% else %}Valued Customer{% endif %},
+
+We're pleased to inform you that your payment has been processed successfully.
+
+TRANSACTION DETAILS:
+-------------------
+Reference: {{ reference }}
+Amount: {% if transaction.tenant.currency %}{{ transaction.tenant.currency }}{% else %}GHS{% endif %} {{ amount }}
+Payment Type: {{ payment_type|title }}
+Date & Time: {{ date|date:"F j, Y, g:i a" }}
+Status: Completed
+
+{% if scheme %}Scheme: {{ scheme.name }}{% endif %}
+{% if tenant %}Organization: {{ tenant.name }}{% endif %}
+
+Your payment has been received and processed. Thank you for your transaction.
+
+VIEW IN PORTAL:
+{{ tenant.portal_url|default:'https://your-portal-url.com' }}
+
+SUPPORT INFORMATION:
+-------------------
+If you have any questions or concerns about this transaction, please contact our support team:
+
+Email: {{ tenant.support_email|default:'support@example.com' }}
+Phone: {{ tenant.support_phone|default:'+233 XXX XXX XXXX' }}
+Hours: {{ tenant.support_hours|default:'Mon - Fri, 8:00 AM - 5:00 PM' }}
+
+---
+This is an automated message. Please do not reply to this email.
+&copy; {% now "Y" %} {{ tenant.name|default:'Provident Fund System' }}. All rights reserved.

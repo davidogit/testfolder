@@ -1,0 +1,90 @@
+
+<form id="withdrawalForm">
+  {% csrf_token %}
+  
+  <!-- Scheme Selection -->
+  <div class="form-group mb-4">
+    <label for="scheme-type" class="form-label fw-medium">Select Scheme</label>
+    <div class="input-group">
+      <span class="input-group-text border-end-0">
+        <i class="ri-bank-line text-primary"></i>
+      </span>
+      <select name="scheme_id" id="scheme-type" class="form-select border-start-0 ps-0" required>
+        <option value="" disabled selected>Choose scheme to withdraw from</option>
+        {% for scheme in schemes %}
+        <option value="{{ scheme.id }}">{{ scheme.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-text mt-1">
+      Select the investment scheme you want to withdraw from
+    </div>
+  </div>
+
+  <!-- Available Balance Display -->
+  <div class="alert alert-light border-0 bg-light-subtle rounded-3 mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+      <span class="fw-medium">Available Balance:</span>
+      <span id="availableBalance" class="fw-bold text-success">0.00</span>
+    </div>
+    <small class="text-muted">Select a scheme to view your available balance</small>
+  </div>
+
+  <!-- Amount Input with Progress Bar -->
+  <div class="form-group mb-4">
+    <label for="amount" class="form-label fw-medium">Withdrawal Amount (GHS)</label>
+    <div class="input-group">
+      <span class="input-group-text border-end-0">
+        <i class="ri-money-cedi-circle-line text-primary"></i>
+      </span>
+      <input name="amount" type="number" id="amount" class="form-control border-start-0 ps-0"
+             placeholder="Enter amount to withdraw" min="1" step="0.01" required disabled>
+    </div>
+    
+    <!-- Progress Bar -->
+    <div class="progress mt-2" style="height: 6px;">
+      <div id="amountProgress" class="progress-bar bg-primary" role="progressbar" 
+           style="width: 0%; transition: width 0.3s ease;" 
+           aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    </div>
+    
+    <div class="form-text mt-1">
+      <span id="amountPercentage">0%</span> of available balance
+    </div>
+  </div>
+
+  <!-- Terms Agreement -->
+  <div class="form-check mb-4">
+    <input class="form-check-input" type="checkbox" id="termsAgreement" required>
+    <label class="form-check-label small" for="termsAgreement">
+      I understand that withdrawal requests are subject to approval and may take 
+      up to 3-5 business days to process. I have read and agree to the 
+      <a href="#" class="text-decoration-none">withdrawal terms and conditions</a>.
+    </label>
+  </div>
+
+  <!-- Submit Button -->
+  <div class="form-submit">
+    <button type="button" id="withdrawButton" class="btn btn-primary btn-lg w-100 py-3">
+      <i class="ri-arrow-down-circle-line me-2"></i>
+      <span id="buttonText">Request Withdrawal</span>
+      <span id="loadingSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+    </button>
+  </div>
+
+  <!-- Additional Information -->
+  <div class="alert alert-info border-0 mt-4">
+    <div class="d-flex">
+      <i class="ri-information-line fs-5 me-2 mt-1"></i>
+      <div>
+        <h6 class="fw-medium mb-1">Important Information</h6>
+        <ul class="mb-0 ps-3 small">
+          <li>Withdrawals are processed during business hours (Mon-Fri, 8AM-5PM)</li>
+          <li>You will receive email confirmation once your request is approved</li>
+          <li>Funds will be transferred to your registered bank account</li>
+          <li>Tax implications may apply depending on the withdrawal amount</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</form>
